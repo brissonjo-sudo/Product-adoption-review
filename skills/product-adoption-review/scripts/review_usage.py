@@ -22,6 +22,7 @@ from usage_log import (  # noqa: E402
     _safe_text,
     append_jsonl,
     known_project_id,
+    log_enabled,
     read_jsonl,
     state_dir,
 )
@@ -233,6 +234,8 @@ def _render(
 def generate(threshold: int = DEFAULT_THRESHOLD) -> dict[str, Any]:
     if threshold < 1:
         raise ValueError("threshold doit être positif")
+    if not log_enabled():
+        return {"generated": False, "log_enabled": False}
     root = state_dir()
     root.mkdir(parents=True, exist_ok=True)
     # Lecture, rédaction et enregistrement sous un seul verrou : deux exécutions
@@ -282,6 +285,8 @@ def decide(batch_id: str, decision: str, note: str) -> dict[str, Any]:
     if decision not in DECISIONS:
         raise ValueError(f"décision attendue : {', '.join(sorted(DECISIONS))}")
     safe_note = _safe_text(note, "note")
+    if not log_enabled():
+        raise ValueError("journal désactivé : décision non enregistrée")
     root = state_dir()
     with _lock(root):
         reviews = read_jsonl(root / "review-events.jsonl")

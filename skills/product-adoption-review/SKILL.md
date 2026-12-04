@@ -49,12 +49,16 @@ accéder sans danger à ce niveau. Distinguer une preuve absente d'un échec obs
 Lire [references/review-rubric.md](references/review-rubric.md) pour les niveaux de
 sévérité et les critères de promotion d'un apprentissage.
 
-## Journal local obligatoire
+## Journal local (actif par défaut)
 
 Après livraison d'un audit terminé, exécuter `scripts/usage_log.py record --input
 <fichier.json>` avec des métadonnées assainies (format dans `references/journal-schema.md`). Ne jamais enregistrer prompt, réponse, chemin absolu, secret,
 donnée personnelle ou contenu métier. Signaler si l'écriture échoue ; ne pas utiliser
 un fichier suivi par Git comme repli.
+
+Si le script renvoie `"recorded": false` avec `"log_enabled": false`, l'utilisateur a
+désactivé le journal (`PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1`). Le contrat reste validé ;
+ne rien écrire ailleurs, ne pas réactiver le journal et ne pas le présenter comme un échec.
 
 Chaque constat reçoit un `issue-id` stable en kebab-case, réutilisé lorsque le même
 problème apparaît dans un autre projet, même si le résumé change de langue ou de

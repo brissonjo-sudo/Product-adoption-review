@@ -90,6 +90,15 @@ def state_dir() -> Path:
     return base / "product-adoption-review"
 
 
+DISABLE_LOG_ENV = "PRODUCT_ADOPTION_REVIEW_DISABLE_LOG"
+
+
+def log_enabled() -> bool:
+    """Le journal est actif sauf si l'utilisateur l'a explicitement coupé."""
+    value = os.environ.get(DISABLE_LOG_ENV, "").strip().casefold()
+    return value not in {"1", "true", "yes", "oui"}
+
+
 def legacy_state_dirs() -> list[Path]:
     """Emplacements Windows antérieurs à la 0.3.0, y compris la copie virtualisée du Store."""
     local = os.environ.get("LOCALAPPDATA")
@@ -331,7 +340,6 @@ def parse_improvement(value: str) -> dict[str, str]:
 
 def record(args: argparse.Namespace) -> dict[str, Any]:
     root = state_dir()
-    root.mkdir(parents=True, exist_ok=True)
     if args.artifact_kind not in ARTIFACT_KINDS:
         raise ValueError(f"type de livrable inconnu: {args.artifact_kind}")
     if len(args.finding) > MAX_FINDINGS:
@@ -367,12 +375,16 @@ def record(args: argparse.Namespace) -> dict[str, Any]:
         "outcome": _safe_text(args.outcome, "outcome"),
         "completed": bool(args.completed),
     }
+    if not log_enabled():
+        # Contrat validé, rien n'est écrit : ni journal, ni dossier d'état, ni identifiant.
+        return {**event, "recorded": False, "log_enabled": False, "new_issue_ids": []}
+    root.mkdir(parents=True, exist_ok=True)
     with _lock(root):
         event["project_id"] = _project_id_locked(args.project_root, root)
         seen = _journal_issue_ids(read_jsonl(root / "usage.jsonl"))
         append_jsonl(root / "usage.jsonl", event)
     new_ids = sorted(finding_ids - KNOWN_ISSUE_IDS.keys() - seen.keys())
-    return {**event, "new_issue_ids": new_ids}
+    return {**event, "recorded": True, "log_enabled": True, "new_issue_ids": new_ids}
 
 
 def _journal_issue_ids(events: list[dict[str, Any]]) -> dict[str, dict[str, set[str]]]:
@@ -421,6 +433,7 @@ def status(threshold: int = DEFAULT_THRESHOLD) -> dict[str, Any]:
             latest[str(item["batch_id"])] = str(item.get("status", "proposed"))
     return {
         "state_dir": str(root),
+        "log_enabled": log_enabled(),
         "total_completed": len(usage),
         "reported_completed": reported,
         "pending_completed": pending,

@@ -537,6 +537,34 @@ with _lock(root):
         self.assertEqual(event["findings"], [])
         self.assertEqual(event["improvements"], [])
 
+    def test_disabled_log_validates_but_writes_nothing(self) -> None:
+        root = Path(self.temp.name) / "absent"
+        with patch.dict(
+            os.environ,
+            {"PRODUCT_ADOPTION_REVIEW_STATE_DIR": str(root), "PRODUCT_ADOPTION_REVIEW_DISABLE_LOG": "1"},
+        ):
+            event = usage_log.record(self.args(1))
+            self.assertFalse(event["recorded"])
+            self.assertFalse(usage_log.status()["log_enabled"])
+            self.assertEqual(review_usage.generate(), {"generated": False, "log_enabled": False})
+            with self.assertRaises(ValueError):
+                review_usage.decide("0001-0010", "accepted", "motif")
+            args = self.args(2)
+            args.decision = ["voir /var/www/client-x/app"]
+            with self.assertRaises(ValueError):
+                usage_log.record(args)
+        self.assertFalse(root.exists())
+
+    def test_log_is_enabled_by_default_and_reported(self) -> None:
+        for value in ("", "0", "false"):
+            with self.subTest(value=value), patch.dict(
+                os.environ, {"PRODUCT_ADOPTION_REVIEW_DISABLE_LOG": value}
+            ):
+                self.assertTrue(usage_log.log_enabled())
+        event = usage_log.record(self.args(1))
+        self.assertTrue(event["recorded"])
+        self.assertTrue(usage_log.status()["log_enabled"])
+
 
 if __name__ == "__main__":
     unittest.main()
