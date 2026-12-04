@@ -3,6 +3,8 @@
 Le script `usage_log.py record` construit l'événement JSON. Fournir uniquement ses
 arguments ; ne pas inventer des champs tels que `artifact_type` ou `verdict`.
 Le verdict et ses limites sont enregistrés dans `outcome` et `decision`.
+Dans les champs texte, écrire les chemins relatifs sans barre initiale (par exemple
+`docs/`). Le journal doit rester exempt de chemins absolus.
 
 ## Voie recommandée : fichier d'entrée
 
@@ -63,7 +65,8 @@ Un audit sans défaut comporte zéro `--finding` et zéro `--improvement`.
 Avant d'enregistrer, exécuter `usage_log.py issues`. La commande liste le vocabulaire
 partagé (avec sa description) puis les identifiants déjà présents dans le journal, avec
 leurs occurrences et leur nombre de projets. Réutiliser un identifiant existant dès que
-le problème est de même nature, sans modifier les anciens événements.
+le problème est de même nature, sans modifier les anciens événements. Un événement
+sans identifiant de projet peut compter comme occurrence, jamais comme projet distinct.
 
 Un identifiant nomme la **nature** du problème, applicable à n'importe quel projet. Il ne
 contient jamais le nom d'un projet, d'un produit, d'un service ou d'une version. Exemple :
@@ -79,3 +82,11 @@ Pour une fixture synthétique ou un test du schéma, définir
 `PRODUCT_ADOPTION_REVIEW_STATE_DIR` vers un répertoire temporaire propre à ce test
 avant d'exécuter les scripts. Vérifier que le compteur réel est inchangé après le test.
 Une proposition JSON seule ne vaut pas un enregistrement validé.
+
+## Mise à jour locale
+
+Pour un même répertoire d'état, arrêter les anciens scripts avant de passer à la
+nouvelle version afin de ne pas mélanger deux mécanismes de verrouillage.
+Les journaux et l'identifiant restent compatibles. Le fichier `.journal.lock` est
+persistant : sa présence ne signale pas une opération en cours. Ne pas le supprimer ;
+le système libère le verrou quand le processus termine.

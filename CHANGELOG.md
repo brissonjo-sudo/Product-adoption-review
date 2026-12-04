@@ -7,6 +7,12 @@
   `personal-data-in-public-repo`, 3 projets en un mois).
 - Vocabulaire partagé enrichi : `personal-data-in-public-repo`,
   `install-prerequisite-unverified`, `docs-out-of-sync`, `distribution-status-ambiguity`.
+- Audit multi-angles du 2026-12-04 ([`docs/audit-2026-12-04.md`](docs/audit-2026-12-04.md)) :
+  - filtre du journal : téléphones, IBAN, jetons Slack, JWT, clés Google et mots-clés
+    français refusés ; utiliser `docs/` sans barre initiale pour un chemin relatif ;
+  - verrou système pour la génération des bilans et la création atomique de l'identifiant
+    d'installation ; écriture du rapport atomique ;
+  - le bilan tolère les anciens événements incomplets, sans compter les projets inconnus.
 
 ## [0.3.1] - 2026-11-06
 

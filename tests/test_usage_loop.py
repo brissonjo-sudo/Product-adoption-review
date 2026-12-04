@@ -280,6 +280,131 @@ class UsageLoopTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 usage_log._safe_text(value, "decision")
 
+    def test_audit_2026_12_secret_and_personal_formats_are_rejected(self) -> None:
+        values = [
+            "Contact 06 12 34 56 78",
+            "appeler +33 6 12 34 56 78",
+            "IBAN FR76 3000 6000 0112 3456 7890 189",
+            "clé d’api: abcdef",
+            "IBAN FR7630006000011234567890189",
+            "clé xoxb-123456789012-abcdefgh",
+            "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig",
+            "AIzaSyA1234567890abcdefghijklmnopqrstuv",
+            "jeton: abcdef",
+            "mot de passe = hunter2",
+        ]
+        for value in values:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                usage_log._safe_text(value, "decision")
+
+    def test_root_directory_names_keep_the_absolute_path_policy(self) -> None:
+        with self.assertRaises(ValueError):
+            usage_log._safe_text("Le dossier /docs/ manque", "decision")
+
+    def test_relative_folder_names_and_ordinary_numbers_are_accepted(self) -> None:
+        values = [
+            "Le dossier docs/ manque",
+            "Version 0.3.1 publiée le 2026-11-06",
+            "14 usages sur 3 projets",
+            "Relevé 2026-11-06 14:30:00",
+            "Budget 1 250 000 000 euros",
+            "Normes ISO 27001 9001 14001",
+            "13 047 211 590 lignes",
+        ]
+        for value in values:
+            with self.subTest(value=value):
+                self.assertEqual(usage_log._safe_text(value, "decision"), value)
+
+    def test_existing_install_id_is_reused_not_overwritten(self) -> None:
+        root = Path(self.temp.name)
+        (root / "install-id").write_text("fixe\n", encoding="utf-8")
+        first = usage_log.project_id("projet", root)
+        self.assertEqual(first, usage_log.project_id("projet", root))
+        self.assertEqual((root / "install-id").read_text(encoding="utf-8"), "fixe\n")
+
+    def _child(self, source: str) -> subprocess.Popen:
+        return subprocess.Popen(
+            [sys.executable, "-c", source],
+            env={**os.environ, "PYTHONPATH": str(SCRIPTS)},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+
+    def _wait_for_marker(self, path: Path) -> None:
+        deadline = time.monotonic() + 10
+        while not path.exists():
+            if time.monotonic() >= deadline:
+                self.fail(f"Process did not create {path.name}")
+            time.sleep(0.01)
+
+    def test_empty_install_id_recovery_is_serialized_between_processes(self) -> None:
+        root = Path(self.temp.name)
+        (root / "install-id").write_text("", encoding="utf-8")
+        source = """import time
+from usage_log import project_id, state_dir
+root = state_dir()
+deadline = time.monotonic() + 10
+while not (root / 'start').exists():
+    if time.monotonic() >= deadline:
+        raise TimeoutError('missing start marker')
+    time.sleep(0.01)
+print(project_id('projet', root))
+"""
+        with self._child(source) as first, self._child(source) as second:
+            (root / "start").touch()
+            a, a_error = first.communicate(timeout=15)
+            b, b_error = second.communicate(timeout=15)
+        self.assertEqual(first.returncode, 0, a_error)
+        self.assertEqual(second.returncode, 0, b_error)
+        self.assertEqual(a.strip(), b.strip())
+        self.assertEqual(a.strip(), usage_log.project_id("projet", root))
+        self.assertTrue((root / "install-id").read_text(encoding="utf-8").strip())
+
+    def test_two_generators_register_only_one_report_for_the_same_batch(self) -> None:
+        root = Path(self.temp.name)
+        for index in range(10):
+            usage_log.record(self.args(index))
+        script = "import json; from review_usage import generate; print(json.dumps(generate()))"
+        with self._child(script) as first, self._child(script) as second:
+            a, a_error = first.communicate(timeout=15)
+            b, b_error = second.communicate(timeout=15)
+        self.assertEqual(first.returncode, 0, a_error)
+        self.assertEqual(second.returncode, 0, b_error)
+        self.assertEqual(sum(json.loads(value)["generated"] for value in (a, b)), 1)
+        self.assertEqual(len(usage_log.read_jsonl(root / "review-events.jsonl")), 1)
+        self.assertEqual([path.name for path in (root / "reviews").iterdir()], ["0001-0010.md"])
+
+    def test_legacy_finding_without_project_does_not_inflate_promotion(self) -> None:
+        root = Path(self.temp.name)
+        usage_log.record(self.args(1, project="projet"))
+        usage_log.record(self.args(2, project="projet"))
+        log = root / "usage.jsonl"
+        legacy = usage_log.read_jsonl(log)[0].copy()
+        legacy["usage_id"] = "legacy-without-project"
+        del legacy["project_id"]
+        usage_log.append_jsonl(log, legacy)
+        result = review_usage.generate(threshold=3)
+        report = Path(result["report"]).read_text(encoding="utf-8")
+        self.assertIn("Projets pseudonymisés distincts : 1.", report)
+        self.assertIn("Aucun motif n'atteint le seuil de promotion", report)
+        issue = next(
+            row for row in usage_log.issues()["issues"]
+            if row["issue_id"] == "release-evidence-mismatch"
+        )
+        self.assertEqual((issue["occurrences"], issue["projects"]), (3, 1))
+
+    def test_review_tolerates_incomplete_legacy_event(self) -> None:
+        log = Path(self.temp.name) / "usage.jsonl"
+        legacy = {"usage_id": "legacy-0", "completed": True, "findings": [{"summary": "ancien"}]}
+        log.write_text(json.dumps(legacy) + "\n", encoding="utf-8")
+        for index in range(1, 10):
+            usage_log.record(self.args(index))
+        result = review_usage.generate()
+        self.assertTrue(result["generated"])
+        report = Path(result["report"]).read_text(encoding="utf-8")
+        self.assertIn('"unknown": 1', report)
+
     def test_public_url_without_query_is_accepted(self) -> None:
         url = "https://github.com/o/r/releases"
         self.assertEqual(usage_log._safe_text(url, "channel"), url)
@@ -312,21 +437,31 @@ class UsageLoopTests(unittest.TestCase):
         usage_log.record(self.args(2))
         self.assertEqual(len(usage_log.read_jsonl(log)), 2)
 
-    def test_stale_lock_is_removed(self) -> None:
-        lock = Path(self.temp.name) / ".write.lock"
-        lock.write_text("", encoding="utf-8")
-        old = time.time() - usage_log.STALE_LOCK_SECONDS - 1
+    def test_live_lock_ignores_file_age_and_is_released_on_process_exit(self) -> None:
+        root = Path(self.temp.name)
+        lock = root / usage_log.LOCK_NAME
+        lock.touch()
+        old = time.time() - 3_600
         os.utime(lock, (old, old))
-        usage_log.record(self.args(1))
-        self.assertFalse(lock.exists())
-
-    def test_recent_lock_still_blocks(self) -> None:
-        lock = Path(self.temp.name) / ".write.lock"
-        lock.write_text("", encoding="utf-8")
-        with self.assertRaises(TimeoutError):
-            with usage_log._lock(Path(self.temp.name), timeout=0.1):
-                pass
-        self.assertTrue(lock.exists())
+        script = """import time
+from usage_log import _lock, state_dir
+root = state_dir()
+with _lock(root):
+    (root / 'locked').touch()
+    time.sleep(15)
+"""
+        with self._child(script) as owner:
+            try:
+                self._wait_for_marker(root / "locked")
+                with self.assertRaises(TimeoutError):
+                    with usage_log._lock(root, timeout=0.1):
+                        self.fail("An active lock was bypassed")
+            finally:
+                if owner.poll() is None:
+                    owner.kill()
+                owner.communicate(timeout=5)
+        with usage_log._lock(root, timeout=0.5):
+            self.assertTrue(lock.exists())
 
     def _input_file(self, **overrides) -> Path:
         data = dict(vars(self.args(1)), **overrides)

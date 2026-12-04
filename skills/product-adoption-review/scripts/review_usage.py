@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import uuid
 from collections import Counter, defaultdict
@@ -20,6 +21,7 @@ from usage_log import (  # noqa: E402
     _lock,
     _safe_text,
     append_jsonl,
+    known_project_id,
     read_jsonl,
     state_dir,
 )
@@ -46,7 +48,7 @@ def _group_findings(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "categories": [],
             "severities": [],
             "summaries": [],
-            "projects": [],
+            "projects": set(),
             "uses": set(),
             "evidence_statuses": [],
             "version_scopes": [],
@@ -70,7 +72,9 @@ def _group_findings(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             group["categories"].append(str(finding.get("category", "unknown")))
             group["severities"].append(str(finding.get("severity", "info")))
             group["summaries"].append(str(finding.get("summary", "")))
-            group["projects"].append(str(event.get("project_id", "unknown")))
+            project = known_project_id(event)
+            if project is not None:
+                group["projects"].add(project)
             group["evidence_statuses"].append(
                 str(finding.get("evidence_status", "unverified"))
             )
@@ -99,7 +103,7 @@ def _group_findings(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "severity": severity,
                 "summary": _most_common(group["summaries"], "Résumé indisponible"),
                 "occurrences": len(group["uses"]),
-                "projects": len(set(group["projects"])),
+                "projects": len(group["projects"]),
                 "evidence_statuses": sorted(set(group["evidence_statuses"])),
                 "version_scopes": sorted(set(group["version_scopes"])),
                 "target_stages": sorted(set(group["target_stages"])),
@@ -140,11 +144,16 @@ def _render(
     events: list[dict[str, Any]],
     history: list[dict[str, Any]],
 ) -> str:
+    # Un ancien événement incomplet ne doit pas interrompre le bilan.
     categories = Counter(
-        finding["category"] for event in events for finding in event.get("findings", [])
+        str(finding.get("category", "unknown"))
+        for event in events
+        for finding in event.get("findings", [])
     )
     severities = Counter(
-        finding["severity"] for event in events for finding in event.get("findings", [])
+        str(finding.get("severity", "info"))
+        for event in events
+        for finding in event.get("findings", [])
     )
     evidence_statuses = Counter(
         finding.get("evidence_status", "unverified")
@@ -160,11 +169,14 @@ def _render(
     candidates = [
         item for item in _candidate_findings(history) if item["issue_id"] in batch_ids
     ]
+    projects = {
+        project for event in events if (project := known_project_id(event)) is not None
+    }
     lines = [
         f"# Bilan d'usage {batch_id}",
         "",
         f"Usages terminés couverts : {start} à {end}.",
-        f"Projets pseudonymisés distincts : {len({event['project_id'] for event in events})}.",
+        f"Projets pseudonymisés distincts : {len(projects)}.",
         "",
         "## Répartition",
         "",
@@ -223,31 +235,44 @@ def generate(threshold: int = DEFAULT_THRESHOLD) -> dict[str, Any]:
         raise ValueError("threshold doit être positif")
     root = state_dir()
     root.mkdir(parents=True, exist_ok=True)
-    completed = [item for item in read_jsonl(root / "usage.jsonl") if item.get("completed") is True]
-    reviews = read_jsonl(root / "review-events.jsonl")
-    reported = max((int(item.get("end_count", 0)) for item in reviews), default=0)
-    if len(completed) - reported < threshold:
-        return {"generated": False, "pending": len(completed) - reported, "threshold": threshold}
-    batch = completed[reported : reported + threshold]
-    start = reported + 1
-    end = reported + threshold
-    batch_id = f"{start:04d}-{end:04d}"
-    report_dir = root / "reviews"
-    report_dir.mkdir(parents=True, exist_ok=True)
-    report_path = report_dir / f"{batch_id}.md"
-    report = _render(batch_id, start, end, batch, completed[:end])
-    report_path.write_text(report, encoding="utf-8", newline="\n")
-    review_event = {
-        "schema_version": 2,
-        "review_id": str(uuid.uuid4()),
-        "occurred_at": datetime.now(timezone.utc).isoformat(),
-        "batch_id": batch_id,
-        "start_count": start,
-        "end_count": end,
-        "status": "proposed",
-        "report": report_path.relative_to(root).as_posix(),
-    }
+    # Lecture, rédaction et enregistrement sous un seul verrou : deux exécutions
+    # simultanées ne peuvent pas produire deux bilans pour le même lot.
     with _lock(root):
+        completed = [
+            item for item in read_jsonl(root / "usage.jsonl") if item.get("completed") is True
+        ]
+        reviews = read_jsonl(root / "review-events.jsonl")
+        reported = max((int(item.get("end_count", 0)) for item in reviews), default=0)
+        if len(completed) - reported < threshold:
+            return {
+                "generated": False,
+                "pending": len(completed) - reported,
+                "threshold": threshold,
+            }
+        batch = completed[reported : reported + threshold]
+        start = reported + 1
+        end = reported + threshold
+        batch_id = f"{start:04d}-{end:04d}"
+        report_dir = root / "reviews"
+        report_dir.mkdir(parents=True, exist_ok=True)
+        report_path = report_dir / f"{batch_id}.md"
+        report = _render(batch_id, start, end, batch, completed[:end])
+        temporary = report_path.with_name(f".{report_path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            temporary.write_text(report, encoding="utf-8", newline="\n")
+            os.replace(temporary, report_path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        review_event = {
+            "schema_version": 2,
+            "review_id": str(uuid.uuid4()),
+            "occurred_at": datetime.now(timezone.utc).isoformat(),
+            "batch_id": batch_id,
+            "start_count": start,
+            "end_count": end,
+            "status": "proposed",
+            "report": report_path.relative_to(root).as_posix(),
+        }
         append_jsonl(root / "review-events.jsonl", review_event)
     return {"generated": True, "report": str(report_path), "batch_id": batch_id}
 
