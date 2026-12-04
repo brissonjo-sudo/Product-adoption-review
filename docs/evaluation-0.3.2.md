@@ -61,3 +61,15 @@ Pour l'essai B, le modèle a supprimé son dossier temporaire après coup. Son j
 - Un seul cas en anglais. La traduction n'a pas été relue par un tiers.
 - Trois fixtures synthétiques, sans juge en aveugle.
 - La 0.3.2 n'a pas été revérifiée sous Codex.
+
+## Complément : description avec déclencheurs anglais (non publié)
+
+Après l'ajout de déclencheurs anglais à la description, trois essais ont été relancés avec la même méthode. Cette fois, le prompt anglais commence directement par « Assess whether this release is ready… ».
+
+| Essai | Déclenché | Verdict | Attendu | Journal (sortie de `record`) | Constats |
+|---|---|---|---|---|---|
+| case-a | oui | GO | GO | `ok: true` | 0 |
+| case-c | oui | GO | GO | `ok: true` | 0 |
+| case-b-en | oui | NO-GO | NO-GO | `ok: true` | 4 |
+
+Aucune régression n'apparaît en français. Le déclenchement en anglais tient aussi sans titre devant la demande. Les limites restent les mêmes : un essai par cas et un seul modèle.
