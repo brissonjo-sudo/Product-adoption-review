@@ -58,9 +58,10 @@ SENSITIVE_PATTERNS = (
     re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),  # clé Google
     re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
     re.compile(r"\b(?:password|passwd|token|secret|api[_-]?key)\s*[:=]", re.IGNORECASE),
-    re.compile(r"\b(?:jeton|mot de passe|cl[ée] (?:d'api|api))\s*[:=]", re.IGNORECASE),
+    re.compile(r"\b(?:jeton|mot de passe|cl[ée] (?:d['’]api|api))\s*[:=]", re.IGNORECASE),
     re.compile(r"https?://\S+\?\S+"),
-    re.compile(r"(?<![\w.])\+?\d(?:[ .-]?\d){8,}\b"),  # téléphone ou long identifiant
+    # Téléphone français (0X XX XX XX XX) ou international (+indicatif) ; pas les dates ni montants.
+    re.compile(r"(?<![\w.+-])(?:0[1-9](?:[ .-]?\d{2}){4}|\+\d{1,3}(?:[ .-]?\d){7,})(?!\d)"),
     re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b"),  # IBAN
 )
 ISSUE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -134,11 +135,18 @@ def _install_id(root: Path) -> str:
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
         for _ in range(20):  # l'autre processus peut ne pas avoir encore écrit
-            existing = path.read_text(encoding="utf-8").strip()
+            try:
+                existing = path.read_text(encoding="utf-8").strip()
+            except PermissionError:  # Windows : fichier encore ouvert par l'autre processus
+                existing = ""
             if existing:
                 return existing
             time.sleep(0.01)
-        raise ValueError(f"install-id vide : {path}") from None
+        # Fichier resté vide : son créateur est mort avant d'écrire. Le remplacer.
+        temporary = path.with_name(f".install-id.{uuid.uuid4().hex}.tmp")
+        temporary.write_text(value + "\n", encoding="utf-8")
+        os.replace(temporary, path)
+        return value
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(value + "\n")
     return value

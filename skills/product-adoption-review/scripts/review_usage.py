@@ -252,8 +252,11 @@ def generate(threshold: int = DEFAULT_THRESHOLD) -> dict[str, Any]:
         report_path = report_dir / f"{batch_id}.md"
         report = _render(batch_id, start, end, batch, completed[:end])
         temporary = report_path.with_name(f".{report_path.name}.{uuid.uuid4().hex}.tmp")
-        temporary.write_text(report, encoding="utf-8", newline="\n")
-        os.replace(temporary, report_path)
+        try:
+            temporary.write_text(report, encoding="utf-8", newline="\n")
+            os.replace(temporary, report_path)
+        finally:
+            temporary.unlink(missing_ok=True)
         review_event = {
             "schema_version": 2,
             "review_id": str(uuid.uuid4()),

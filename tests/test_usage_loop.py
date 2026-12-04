@@ -285,6 +285,7 @@ class UsageLoopTests(unittest.TestCase):
             "Contact 06 12 34 56 78",
             "appeler +33 6 12 34 56 78",
             "IBAN FR76 3000 6000 0112 3456 7890 189",
+            "clé d’api: abcdef",
             "IBAN FR7630006000011234567890189",
             "clé xoxb-123456789012-abcdefgh",
             "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig",
@@ -301,6 +302,10 @@ class UsageLoopTests(unittest.TestCase):
             "Le dossier /docs/ manque",
             "Version 0.3.1 publiée le 2026-11-06",
             "14 usages sur 3 projets",
+            "Relevé 2026-11-06 14:30:00",
+            "Budget 1 250 000 000 euros",
+            "Normes ISO 27001 9001 14001",
+            "13 047 211 590 lignes",
         ]
         for value in values:
             with self.subTest(value=value):
@@ -313,12 +318,26 @@ class UsageLoopTests(unittest.TestCase):
         self.assertEqual(first, usage_log.project_id("projet", root))
         self.assertEqual((root / "install-id").read_text(encoding="utf-8"), "fixe\n")
 
-    def test_install_id_is_created_once(self) -> None:
+    def test_install_id_is_created_exclusively(self) -> None:
         root = Path(self.temp.name)
-        first = usage_log.project_id("projet", root)
-        stored = (root / "install-id").read_text(encoding="utf-8")
+        original = os.open
+        flags: list[int] = []
+
+        def spy(path, flag, *args):
+            flags.append(flag)
+            return original(path, flag, *args)
+
+        with patch.object(usage_log.os, "open", spy):
+            first = usage_log.project_id("projet", root)
+        self.assertTrue(flags and flags[0] & os.O_EXCL)
         self.assertEqual(first, usage_log.project_id("projet", root))
-        self.assertEqual(stored, (root / "install-id").read_text(encoding="utf-8"))
+
+    def test_empty_install_id_left_by_dead_process_is_replaced(self) -> None:
+        root = Path(self.temp.name)
+        (root / "install-id").write_text("", encoding="utf-8")
+        first = usage_log.project_id("projet", root)
+        self.assertTrue((root / "install-id").read_text(encoding="utf-8").strip())
+        self.assertEqual(first, usage_log.project_id("projet", root))
 
     def test_review_reads_journal_under_lock(self) -> None:
         for index in range(10):
