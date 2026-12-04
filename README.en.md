@@ -38,7 +38,8 @@ After each completed review, the skill writes a minimal, pseudonymized entry to:
 ```
 
 The project path is hashed and never stored. The script rejects known path, secret
-(`sk-`, `ghp_`, `AKIA`…) and email formats, but this filter is not exhaustive: the agent
+(`sk-`, `ghp_`, `AKIA`…), email, phone, IBAN and code-host URL (`github.com/…`) formats,
+but this filter is not exhaustive: the agent
 remains responsible for never logging prompts, responses, or personal data.
 Every batch of ten uses produces a local Markdown report. The report may propose a
 change, but never modifies the official skill automatically.

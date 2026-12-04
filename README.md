@@ -38,7 +38,8 @@ Après chaque audit terminé, le skill écrit une entrée minimale et pseudonymi
 ```
 
 Le chemin du projet est haché, jamais conservé. Le script refuse les formats connus de
-chemins, de secrets (clés `sk-`, `ghp_`, `AKIA`…) et d'adresses e-mail, mais ce filtre ne
+chemins, de secrets (clés `sk-`, `ghp_`, `AKIA`…), d'adresses e-mail, de téléphones, d'IBAN
+et d'adresses de dépôt (`github.com/…`), mais ce filtre ne
 détecte pas tout : l'agent reste responsable de n'enregistrer ni prompt, ni réponse, ni
 donnée personnelle.
 Chaque lot de dix usages produit un bilan Markdown local. Le bilan peut proposer une

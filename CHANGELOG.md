@@ -7,6 +7,10 @@
 - Prénom retiré des fichiers suivis (CHANGELOG, tests), conformément à l'étape 9.
 - Description du skill : déclencheurs anglais explicites (revue de release, lancement,
   bêta, pilote, GO / NO-GO avant diffusion), testés par le contrat.
+- Journal : une adresse `github.com`, `gitlab.com` ou `bitbucket.org` suivie d'un chemin est
+  refusée, car elle nomme un compte ou un projet et annule le hachage de `project_root`.
+  Revient sur la décision 0.2.0 qui acceptait toute URL publique sans paramètres ; les
+  autres URL publiques restent acceptées.
 
 ## [0.3.2] - 2026-12-04
 

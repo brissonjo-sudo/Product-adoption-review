@@ -61,6 +61,8 @@ SENSITIVE_PATTERNS = (
     re.compile(r"\b(?:password|passwd|token|secret|api[_-]?key)\s*[:=]", re.IGNORECASE),
     re.compile(r"\b(?:jeton|mot de passe|cl[ée] (?:d['’]api|api))\s*[:=]", re.IGNORECASE),
     re.compile(r"https?://\S+\?\S+"),
+    # Une adresse d'hébergeur de code avec chemin nomme un compte ou un projet.
+    re.compile(r"\b(?:github\.com|gitlab\.com|bitbucket\.org)/[\w.-]+", re.IGNORECASE),
     # Téléphone français (0X XX XX XX XX) ou international (+indicatif) ; pas les dates ni montants.
     re.compile(r"(?<![\w.+-])(?:0[1-9](?:[ .-]?\d{2}){4}|\+\d{1,3}(?:[ .-]?\d){7,})(?!\d)"),
     re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b"),  # IBAN

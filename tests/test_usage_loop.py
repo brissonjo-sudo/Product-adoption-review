@@ -406,10 +406,24 @@ print(project_id('projet', root))
         self.assertIn('"unknown": 1', report)
 
     def test_public_url_without_query_is_accepted(self) -> None:
-        url = "https://github.com/o/r/releases"
+        url = "https://exemple.org/produit/releases"
         self.assertEqual(usage_log._safe_text(url, "channel"), url)
         with self.assertRaises(ValueError):
             usage_log._safe_text(url + "?token=x", "channel")
+
+    def test_code_host_urls_are_rejected(self) -> None:
+        values = [
+            "https://github.com/o/r/releases",
+            "voir github.com/compte",
+            "https://gitlab.com/groupe/projet",
+            "https://bitbucket.org/equipe/depot",
+        ]
+        for value in values:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                usage_log._safe_text(value, "channel")
+        for value in ("release GitHub publique", "page github.com sans chemin"):
+            with self.subTest(value=value):
+                self.assertEqual(usage_log._safe_text(value, "channel"), value)
 
     def test_truncated_last_line_and_duplicate_are_tolerated(self) -> None:
         event = usage_log.record(self.args(1))
