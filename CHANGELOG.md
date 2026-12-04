@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publié
+## [0.3.2] - 2026-12-04
 
 - Revue du bilan 0011-0020 acceptée. Étape 9 : avant une diffusion publique, vérifier
   les fichiers suivis et l'historique publié, auteurs de commits compris (motif
