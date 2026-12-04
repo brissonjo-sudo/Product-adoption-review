@@ -1,6 +1,6 @@
 ---
 name: product-adoption-review
-description: "Audite la mise en produit lorsqu'un projet, dépôt, plugin, application, document ou autre livrable doit être diffusé à des utilisateurs externes. Activer dès qu'on demande d'évaluer, d'auditer ou de valider une diffusion, une release, un lancement, un pilote, une bêta ou une remise à des utilisateurs, ou de rendre un verdict GO / NO-GO avant diffusion. Vérifie promesse, démonstration, installation, découvrabilité, distribution et mesure, puis journalise localement les constats assainis. Ne pas activer pour le développement interne ordinaire."
+description: "Audite la mise en produit lorsqu'un projet, dépôt, plugin, application, document ou autre livrable doit être diffusé à des utilisateurs externes. Activer dès qu'on demande d'évaluer, d'auditer ou de valider une diffusion, une release, un lancement, un pilote, une bêta ou une remise à des utilisateurs, ou de rendre un verdict GO / NO-GO avant diffusion. Vérifie promesse, démonstration, installation, découvrabilité, distribution et mesure, puis journalise localement les constats assainis. Also use for English requests to review a release, launch, beta or pilot for external users, or to give a GO / NO-GO before shipping. Ne pas activer pour le développement interne ordinaire."
 license: MIT
 metadata:
   category: productivity

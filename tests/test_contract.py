@@ -53,6 +53,8 @@ class ContractTests(unittest.TestCase):
         self.assertLessEqual(len(description.group(1)), 1024)
         for trigger in ("évaluer", "release", "GO / NO-GO"):
             self.assertIn(trigger, description.group(1))
+        for trigger in ("English", "review a release", "launch", "before shipping"):
+            self.assertIn(trigger, description.group(1))
 
     def test_skill_is_implicitly_discoverable_but_scoped(self) -> None:
         config = (ROOT / "skills" / "product-adoption-review" / "agents" / "openai.yaml").read_text(encoding="utf-8")

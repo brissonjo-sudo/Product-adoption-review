@@ -5,6 +5,8 @@
 - Journal local actif par défaut, désactivable par `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` :
   le contrat reste validé, rien n'est écrit, `status` signale `log_enabled`.
 - Prénom retiré des fichiers suivis (CHANGELOG, tests), conformément à l'étape 9.
+- Description du skill : déclencheurs anglais explicites (revue de release, lancement,
+  bêta, pilote, GO / NO-GO avant diffusion), testés par le contrat.
 
 ## [0.3.2] - 2026-12-04
 
