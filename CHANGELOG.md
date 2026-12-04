@@ -4,6 +4,7 @@
 
 - Journal local actif par défaut, désactivable par `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` :
   le contrat reste validé, rien n'est écrit, `status` signale `log_enabled`.
+- Prénom retiré des fichiers suivis (CHANGELOG, tests), conformément à l'étape 9.
 
 ## [0.3.2] - 2026-12-04
 
@@ -33,7 +34,7 @@
 - `review_usage.py` fonctionne en mode `python -I` : l'import de `usage_log` échouait,
   si bien que le bilan ne pouvait jamais être lancé par un agent qui isole Python.
 - Évaluation sous Claude du cas A (pilote accompagné) : GO, là où Codex rendait GO
-  conditionnel. Décision de Jo : GO est juste, l'étape 10 n'exige que des signaux
+  conditionnel. Décision du mainteneur : GO est juste, l'étape 10 n'exige que des signaux
   observables, sans seuil chiffré. Aucune règle ajoutée.
 
 ## [0.3.0] - 2026-11-06

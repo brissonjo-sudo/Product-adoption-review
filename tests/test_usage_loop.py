@@ -179,7 +179,7 @@ class UsageLoopTests(unittest.TestCase):
             usage_log.record(self.args(index))
         review_usage.generate()
         self.assertEqual(usage_log.status()["undecided_reviews"], ["0001-0010"])
-        review_usage.decide("0001-0010", "accepted", "Motifs revus avec Jo")
+        review_usage.decide("0001-0010", "accepted", "Motifs revus avec le mainteneur")
         state = usage_log.status()
         self.assertEqual(state["accepted_reviews"], ["0001-0010"])
         self.assertEqual(state["undecided_reviews"], [])
@@ -262,7 +262,7 @@ class UsageLoopTests(unittest.TestCase):
 
     def test_sensitive_values_are_rejected(self) -> None:
         args = self.args(1)
-        args.decision = [r"Lire C:\\Users\\Jo\\secret.txt"]
+        args.decision = [r"Lire C:\\Users\\exemple\\secret.txt"]
         with self.assertRaises(ValueError):
             usage_log.record(args)
 
