@@ -5,17 +5,19 @@ from __future__ import annotations
 import argparse
 import errno
 import hashlib
+import io
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, BinaryIO, Iterator
-
+from typing import Any, BinaryIO
 
 SCHEMA_VERSION = 2
 DEFAULT_THRESHOLD = 10
@@ -61,6 +63,11 @@ SENSITIVE_PATTERNS = (
     re.compile(r"\b(?:password|passwd|token|secret|api[_-]?key)\s*[:=]", re.IGNORECASE),
     re.compile(r"\b(?:jeton|mot de passe|cl[ée] (?:d['’]api|api))\s*[:=]", re.IGNORECASE),
     re.compile(r"https?://\S+\?\S+"),
+    # Une adresse d'hébergeur de code avec chemin nomme un compte ou un projet.
+    re.compile(
+        r"(?<![\w.-])(?:www\.|gist\.)?(?:github\.com|gitlab\.com|bitbucket\.org)/[\w.-]+",
+        re.IGNORECASE,
+    ),
     # Téléphone français (0X XX XX XX XX) ou international (+indicatif) ; pas les dates ni montants.
     re.compile(r"(?<![\w.+-])(?:0[1-9](?:[ .-]?\d{2}){4}|\+\d{1,3}(?:[ .-]?\d){7,})(?!\d)"),
     re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b"),  # IBAN
@@ -69,13 +76,19 @@ ISSUE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 KNOWN_ISSUE_IDS = {
     "release-evidence-mismatch": "La preuve ne porte pas sur la version distribuée",
     "release-version-mismatch": "Le numéro du paquet diverge de celui de son contenu",
-    "installation-lifecycle-incomplete": "Acquisition, vérification, mise à jour ou retrait manquent",
+    "installation-lifecycle-incomplete": (
+        "Acquisition, vérification, mise à jour ou retrait manquent"
+    ),
     "artifact-unavailable": "L'artefact demandé ne peut pas être obtenu",
     "claim-evidence-mismatch": "Une affirmation actuelle dépasse ou contredit la preuve",
     "adoption-feedback-missing": "Aucun retour volontaire n'est organisé",
     "demo-missing": "Aucune démonstration avant/après ou entrée/sortie du résultat promis",
-    "personal-data-in-public-repo": "Donnée personnelle ou secret dans les fichiers ou l'historique publiés",
-    "install-prerequisite-unverified": "Un prérequis d'installation n'est pas déclaré ou pas vérifié",
+    "personal-data-in-public-repo": (
+        "Donnée personnelle ou secret dans les fichiers ou l'historique publiés"
+    ),
+    "install-prerequisite-unverified": (
+        "Un prérequis d'installation n'est pas déclaré ou pas vérifié"
+    ),
     "docs-out-of-sync": "La documentation ne correspond plus à l'état diffusé",
     "distribution-status-ambiguity": "Le statut de diffusion (privé, pilote, public) est ambigu",
 }
@@ -88,6 +101,15 @@ def state_dir() -> Path:
     # Hors AppData : l'application Codex du Microsoft Store y virtualise les écritures.
     base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     return base / "product-adoption-review"
+
+
+DISABLE_LOG_ENV = "PRODUCT_ADOPTION_REVIEW_DISABLE_LOG"
+
+
+def log_enabled() -> bool:
+    """Le journal est actif sauf si l'utilisateur l'a explicitement coupé."""
+    value = os.environ.get(DISABLE_LOG_ENV, "").strip().casefold()
+    return value not in {"1", "true", "yes", "oui"}
 
 
 def legacy_state_dirs() -> list[Path]:
@@ -150,7 +172,14 @@ def _install_id(root: Path) -> str:
     return value
 
 
+def _check_project_root(project_root: str) -> None:
+    # Path.resolve() refuse le caractère nul sous Linux mais pas sous Windows.
+    if not project_root.strip() or "\x00" in project_root:
+        raise ValueError("project_root: chemin vide ou invalide")
+
+
 def _project_id_locked(project_root: str, root: Path) -> str:
+    _check_project_root(project_root)
     normalized = str(Path(project_root).resolve()).casefold()
     digest = hashlib.sha256(f"{_install_id(root)}\0{normalized}".encode()).hexdigest()
     return digest[:16]
@@ -168,7 +197,7 @@ def known_project_id(event: dict[str, Any]) -> str | None:
     return None
 
 
-if os.name == "nt":
+if sys.platform == "win32":
     import msvcrt
 
     def _acquire_lock(fd: int) -> None:
@@ -331,7 +360,6 @@ def parse_improvement(value: str) -> dict[str, str]:
 
 def record(args: argparse.Namespace) -> dict[str, Any]:
     root = state_dir()
-    root.mkdir(parents=True, exist_ok=True)
     if args.artifact_kind not in ARTIFACT_KINDS:
         raise ValueError(f"type de livrable inconnu: {args.artifact_kind}")
     if len(args.finding) > MAX_FINDINGS:
@@ -367,12 +395,17 @@ def record(args: argparse.Namespace) -> dict[str, Any]:
         "outcome": _safe_text(args.outcome, "outcome"),
         "completed": bool(args.completed),
     }
+    _check_project_root(args.project_root)  # journal actif ou non
+    if not log_enabled():
+        # Contrat validé, rien n'est écrit : ni journal, ni dossier d'état, ni identifiant.
+        return {**event, "recorded": False, "log_enabled": False, "new_issue_ids": []}
+    root.mkdir(parents=True, exist_ok=True)
     with _lock(root):
         event["project_id"] = _project_id_locked(args.project_root, root)
         seen = _journal_issue_ids(read_jsonl(root / "usage.jsonl"))
         append_jsonl(root / "usage.jsonl", event)
     new_ids = sorted(finding_ids - KNOWN_ISSUE_IDS.keys() - seen.keys())
-    return {**event, "new_issue_ids": new_ids}
+    return {**event, "recorded": True, "log_enabled": True, "new_issue_ids": new_ids}
 
 
 def _journal_issue_ids(events: list[dict[str, Any]]) -> dict[str, dict[str, set[str]]]:
@@ -392,7 +425,7 @@ def _journal_issue_ids(events: list[dict[str, Any]]) -> dict[str, dict[str, set[
 
 def issues() -> dict[str, Any]:
     found = _journal_issue_ids(read_jsonl(state_dir() / "usage.jsonl"))
-    rows = [
+    rows: list[dict[str, Any]] = [
         {
             "issue_id": issue_id,
             "known": issue_id in KNOWN_ISSUE_IDS,
@@ -421,6 +454,7 @@ def status(threshold: int = DEFAULT_THRESHOLD) -> dict[str, Any]:
             latest[str(item["batch_id"])] = str(item.get("status", "proposed"))
     return {
         "state_dir": str(root),
+        "log_enabled": log_enabled(),
         "total_completed": len(usage),
         "reported_completed": reported,
         "pending_completed": pending,
@@ -465,6 +499,34 @@ def args_from_file(path: str) -> argparse.Namespace:
     return argparse.Namespace(**data)
 
 
+def finish(
+    input_path: str, threshold: int = DEFAULT_THRESHOLD, remove_input: bool = False
+) -> dict[str, Any]:
+    """Enregistre l'audit, génère le bilan s'il est dû et renvoie l'état, en un appel."""
+    if threshold < 1:
+        raise ValueError("threshold doit être positif")
+    event = record(args_from_file(input_path))
+    # python -I n'ajoute pas le dossier du script au chemin d'import : l'ajouter explicitement.
+    folder = str(Path(__file__).resolve().parent)
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    from review_usage import generate  # import tardif : review_usage importe ce module
+
+    try:
+        review = generate(threshold)
+    except (OSError, TimeoutError, ValueError) as exc:
+        # L'audit est déjà enregistré : ne pas inviter à relancer finish, ce qui le doublerait.
+        review = {"generated": False, "error": str(exc), "retry": "review_usage.py"}
+    result: dict[str, Any] = {"record": event, "review": review}
+    try:
+        if remove_input:
+            Path(input_path).unlink(missing_ok=True)
+        result["status"] = status(threshold)
+    except (OSError, ValueError) as exc:
+        result["warning"] = f"audit enregistré ; ne pas relancer finish : {exc}"
+    return result
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -485,10 +547,25 @@ def build_parser() -> argparse.ArgumentParser:
     status_parser = subparsers.add_parser("status")
     status_parser.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD)
     subparsers.add_parser("issues")
+    finish_parser = subparsers.add_parser(
+        "finish", help="record --input, puis bilan éventuel et état, en un seul appel"
+    )
+    finish_parser.add_argument("--input", required=True, help="fichier JSON de record")
+    finish_parser.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD)
+    finish_parser.add_argument(
+        "--remove-input", action="store_true", help="supprimer le fichier après succès"
+    )
     return parser
 
 
+def utf8_stdout() -> None:
+    """Sortie JSON en UTF-8 quel que soit le code de page (cp1252 sous Windows)."""
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
+    utf8_stdout()
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "record" and args.input:
@@ -498,14 +575,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "record" and not args.input:
         missing = [key for key in REQUIRED_RECORD_FIELDS if getattr(args, key) is None]
         if missing:
-            parser.error("record exige --input ou " + ", ".join(
-                "--" + key.replace("_", "-") for key in missing
-            ))
+            parser.error(
+                "record exige --input ou "
+                + ", ".join("--" + key.replace("_", "-") for key in missing)
+            )
     try:
         if args.command == "record":
             result = record(args_from_file(args.input) if args.input else args)
         elif args.command == "issues":
             result = issues()
+        elif args.command == "finish":
+            result = finish(args.input, args.threshold, args.remove_input)
         else:
             result = status(args.threshold)
     except (OSError, TimeoutError, ValueError) as exc:

@@ -2,6 +2,32 @@
 
 ## Non publié
 
+- Journal local actif par défaut (section du SKILL renommée « Journal local (actif par
+  défaut) »), désactivable par `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` : le contrat reste
+  validé, rien n'est écrit (ni dossier d'état, ni identifiant), `status` signale
+  `log_enabled`. La sortie de `record` contient désormais `recorded` et `log_enabled`.
+- Prénom retiré des fichiers suivis (CHANGELOG, tests), conformément à l'étape 9.
+- Description du skill : déclencheurs anglais explicites (revue de release, lancement,
+  bêta, pilote, GO / NO-GO avant diffusion), testés par le contrat.
+- Journal : une adresse `github.com`, `gitlab.com` ou `bitbucket.org` (hôte nu, `www.` ou
+  `gist.`) suivie d'un chemin est refusée, y compris `github.com/features`, car elle nomme un compte ou un projet et annule le hachage de `project_root`.
+  Revient sur la décision 0.2.0 qui acceptait toute URL publique sans paramètres ; les
+  autres URL publiques restent acceptées.
+- `.claude-plugin/marketplace.json` : installation sous Claude Code par
+  `/plugin install … --marketplace`, validée par `claude plugin validate` ; la copie manuelle
+  reste documentée pour Codex.
+- `usage_log.py finish --input fichier.json --remove-input` : enregistrement, bilan
+  éventuel et état en un seul appel, au lieu de trois appels et d'une suppression. Une
+  erreur de bilan, de suppression ou de lecture de l'état n'annule pas l'enregistrement et
+  n'invite pas à le relancer.
+- CI : job `lint` avec ruff (règles E, F, W, I, B, UP, format) et mypy sur les scripts,
+  vérifiés pour Linux et Windows ; configuration dans `pyproject.toml`, outils de
+  développement seulement. `AGENTS.md` liste les contrôles à lancer avant une PR.
+- Sortie JSON des scripts toujours en UTF-8 : sous Windows (cp1252), les accents de
+  `issues`, `record` ou `finish` n'étaient pas lisibles en UTF-8 par un agent.
+
+## [0.3.2] - 2026-12-04
+
 - Revue du bilan 0011-0020 acceptée. Étape 9 : avant une diffusion publique, vérifier
   les fichiers suivis et l'historique publié, auteurs de commits compris (motif
   `personal-data-in-public-repo`, 3 projets en un mois).
@@ -28,7 +54,7 @@
 - `review_usage.py` fonctionne en mode `python -I` : l'import de `usage_log` échouait,
   si bien que le bilan ne pouvait jamais être lancé par un agent qui isole Python.
 - Évaluation sous Claude du cas A (pilote accompagné) : GO, là où Codex rendait GO
-  conditionnel. Décision de Jo : GO est juste, l'étape 10 n'exige que des signaux
+  conditionnel. Décision du mainteneur : GO est juste, l'étape 10 n'exige que des signaux
   observables, sans seuil chiffré. Aucune règle ajoutée.
 
 ## [0.3.0] - 2026-11-06

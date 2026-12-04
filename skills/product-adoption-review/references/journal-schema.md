@@ -12,8 +12,14 @@ Dans les champs texte, écrire les chemins relatifs sans barre initiale (par exe
 d'écriture de l'agent, puis exécuter une commande courte :
 
 ```bash
-python <dossier-du-skill>/scripts/usage_log.py record --input <fichier.json>
+python <dossier-du-skill>/scripts/usage_log.py finish --input <fichier.json> --remove-input
 ```
+
+`finish` enchaîne `record --input`, la génération éventuelle du bilan
+(`review_usage.py`) et `status`, puis supprime le fichier d'entrée si l'enregistrement a
+réussi. La sortie contient `record`, `review` et `status`. Une erreur de bilan est rendue
+dans `review.error` sans annuler l'enregistrement : relancer alors `review_usage.py` seul,
+jamais `finish`, qui doublerait l'audit. `record --input` reste disponible seul.
 
 Une longue ligne de commande pleine de guillemets peut être refusée par le contrôle des
 commandes de l'agent ou par Windows. Le fichier reprend les noms d'arguments ci-dessous en
@@ -37,7 +43,7 @@ commandes de l'agent ou par Windows. Le fichier reprend les noms d'arguments ci-
 ```
 
 Le script refuse tout champ inconnu et tout mélange de `--input` avec d'autres options.
-Supprimer le fichier temporaire après un enregistrement réussi.
+Avec `record` seul, supprimer le fichier temporaire après un enregistrement réussi.
 
 ## Arguments
 
@@ -75,6 +81,18 @@ contient jamais le nom d'un projet, d'un produit, d'un service ou d'une version.
 `record` renvoie `new_issue_ids` lorsqu'un identifiant est inédit. Ce n'est pas un refus :
 un problème réellement nouveau mérite un nouvel identifiant. Ne pas fusionner des
 problèmes distincts pour atteindre un seuil.
+
+## Journal désactivé
+
+La sortie de `record` reprend l'événement et ajoute `recorded` (`true` si l'événement est
+écrit) et `log_enabled`. Avec `finish`, une clé `warning` signale un incident survenu après
+l'enregistrement (suppression du fichier, lecture de l'état) : l'audit est enregistré, ne
+pas relancer `finish`.
+
+Avec `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` (ou `true`, `yes`, `oui`), `record` valide
+les arguments et renvoie l'événement avec `"recorded": false` sans créer de fichier ;
+`status` renvoie `"log_enabled": false` ; `review_usage.py` ne génère aucun bilan et
+refuse `--decide`. Ne pas contourner ce choix de l'utilisateur.
 
 ## Validation isolée
 

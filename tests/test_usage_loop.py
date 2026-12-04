@@ -3,12 +3,12 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills" / "product-adoption-review" / "scripts"
@@ -23,8 +23,6 @@ def load_module(name: str, path: Path):
 
 
 usage_log = load_module("usage_log", SCRIPTS / "usage_log.py")
-import sys
-
 sys.modules["usage_log"] = usage_log
 review_usage = load_module("review_usage", SCRIPTS / "review_usage.py")
 
@@ -105,8 +103,12 @@ class UsageLoopTests(unittest.TestCase):
     def test_status_warns_about_unmigrated_legacy_journal(self) -> None:
         legacy = (
             Path(os.environ["LOCALAPPDATA"])
-            / "Packages" / "OpenAI.Codex_test" / "LocalCache" / "Local"
-            / "Codex" / "product-adoption-review"
+            / "Packages"
+            / "OpenAI.Codex_test"
+            / "LocalCache"
+            / "Local"
+            / "Codex"
+            / "product-adoption-review"
         )
         legacy.mkdir(parents=True)
         event = usage_log.record(self.args(1))
@@ -179,7 +181,7 @@ class UsageLoopTests(unittest.TestCase):
             usage_log.record(self.args(index))
         review_usage.generate()
         self.assertEqual(usage_log.status()["undecided_reviews"], ["0001-0010"])
-        review_usage.decide("0001-0010", "accepted", "Motifs revus avec Jo")
+        review_usage.decide("0001-0010", "accepted", "Motifs revus avec le mainteneur")
         state = usage_log.status()
         self.assertEqual(state["accepted_reviews"], ["0001-0010"])
         self.assertEqual(state["undecided_reviews"], [])
@@ -219,9 +221,7 @@ class UsageLoopTests(unittest.TestCase):
     def test_single_blocker_requires_reproducibility_for_promotion(self) -> None:
         event = usage_log.record(self.args(1, severity="blocker", reproducible=False))
         self.assertEqual(review_usage._candidate_findings([event]), [])
-        reproducible = usage_log.record(
-            self.args(2, severity="blocker", reproducible=True)
-        )
+        reproducible = usage_log.record(self.args(2, severity="blocker", reproducible=True))
         candidates = review_usage._candidate_findings([reproducible])
         self.assertEqual([item["issue_id"] for item in candidates], ["release-evidence-mismatch"])
 
@@ -233,9 +233,7 @@ class UsageLoopTests(unittest.TestCase):
     def test_legacy_events_in_journal_remain_grouped(self) -> None:
         legacy = {
             "project_id": "p1",
-            "findings": [
-                {"category": "promise", "severity": "major", "summary": "Promesse floue"}
-            ],
+            "findings": [{"category": "promise", "severity": "major", "summary": "Promesse floue"}],
         }
         grouped = review_usage._group_findings([legacy, dict(legacy, project_id="p2")])
         self.assertEqual(len(grouped), 1)
@@ -262,7 +260,7 @@ class UsageLoopTests(unittest.TestCase):
 
     def test_sensitive_values_are_rejected(self) -> None:
         args = self.args(1)
-        args.decision = [r"Lire C:\\Users\\Jo\\secret.txt"]
+        args.decision = [r"Lire C:\\Users\\exemple\\secret.txt"]
         with self.assertRaises(ValueError):
             usage_log.record(args)
 
@@ -389,7 +387,8 @@ print(project_id('projet', root))
         self.assertIn("Projets pseudonymisés distincts : 1.", report)
         self.assertIn("Aucun motif n'atteint le seuil de promotion", report)
         issue = next(
-            row for row in usage_log.issues()["issues"]
+            row
+            for row in usage_log.issues()["issues"]
             if row["issue_id"] == "release-evidence-mismatch"
         )
         self.assertEqual((issue["occurrences"], issue["projects"]), (3, 1))
@@ -406,10 +405,29 @@ print(project_id('projet', root))
         self.assertIn('"unknown": 1', report)
 
     def test_public_url_without_query_is_accepted(self) -> None:
-        url = "https://github.com/o/r/releases"
+        url = "https://exemple.org/produit/releases"
         self.assertEqual(usage_log._safe_text(url, "channel"), url)
         with self.assertRaises(ValueError):
             usage_log._safe_text(url + "?token=x", "channel")
+
+    def test_code_host_urls_are_rejected(self) -> None:
+        values = [
+            "https://github.com/o/r/releases",
+            "voir github.com/compte",
+            "https://gitlab.com/groupe/projet",
+            "https://bitbucket.org/equipe/depot",
+        ]
+        for value in values:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                usage_log._safe_text(value, "channel")
+        for value in (
+            "release GitHub publique",
+            "page github.com sans chemin",
+            "docs.github.com/en/actions",
+            "api.github.com/repos",
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(usage_log._safe_text(value, "channel"), value)
 
     def test_truncated_last_line_and_duplicate_are_tolerated(self) -> None:
         event = usage_log.record(self.args(1))
@@ -536,6 +554,118 @@ with _lock(root):
         event = usage_log.record(args)
         self.assertEqual(event["findings"], [])
         self.assertEqual(event["improvements"], [])
+
+    def test_disabled_log_validates_but_writes_nothing(self) -> None:
+        root = Path(self.temp.name) / "absent"
+        with patch.dict(
+            os.environ,
+            {
+                "PRODUCT_ADOPTION_REVIEW_STATE_DIR": str(root),
+                "PRODUCT_ADOPTION_REVIEW_DISABLE_LOG": "1",
+            },
+        ):
+            event = usage_log.record(self.args(1))
+            self.assertFalse(event["recorded"])
+            self.assertFalse(usage_log.status()["log_enabled"])
+            self.assertEqual(review_usage.generate(), {"generated": False, "log_enabled": False})
+            with self.assertRaises(ValueError):
+                review_usage.decide("0001-0010", "accepted", "motif")
+            args = self.args(2)
+            args.decision = ["voir /var/www/client-x/app"]
+            with self.assertRaises(ValueError):
+                usage_log.record(args)
+        self.assertFalse(root.exists())
+
+    def test_log_is_enabled_by_default_and_reported(self) -> None:
+        for value in ("", "0", "false"):
+            with (
+                self.subTest(value=value),
+                patch.dict(os.environ, {"PRODUCT_ADOPTION_REVIEW_DISABLE_LOG": value}),
+            ):
+                self.assertTrue(usage_log.log_enabled())
+        event = usage_log.record(self.args(1))
+        self.assertTrue(event["recorded"])
+        self.assertTrue(usage_log.status()["log_enabled"])
+
+    def write_input(self, index: int, name: str = "audit.json") -> Path:
+        args = vars(self.args(index))
+        path = Path(self.temp.name) / name
+        path.write_text(json.dumps(args, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    def test_finish_records_reviews_and_reports_in_one_call(self) -> None:
+        for index in range(9):
+            usage_log.record(self.args(index))
+        path = self.write_input(9)
+        result = usage_log.finish(str(path), remove_input=True)
+        self.assertTrue(result["record"]["recorded"])
+        self.assertTrue(result["review"]["generated"])
+        self.assertEqual(result["status"]["undecided_reviews"], ["0001-0010"])
+        self.assertFalse(path.exists())
+
+    def test_finish_keeps_input_unless_asked_and_survives_review_error(self) -> None:
+        path = self.write_input(1)
+        with patch.object(review_usage, "generate", side_effect=TimeoutError("verrou")):
+            with patch.dict(sys.modules, {"review_usage": review_usage}):
+                result = usage_log.finish(str(path))
+        self.assertTrue(result["record"]["recorded"])
+        self.assertFalse(result["review"]["generated"])
+        self.assertIn("verrou", result["review"]["error"])
+        self.assertTrue(path.exists())
+        self.assertEqual(usage_log.status()["total_completed"], 1)
+
+    def test_finish_runs_from_the_command_line_in_isolated_mode(self) -> None:
+        path = self.write_input(1)
+        completed = subprocess.run(
+            [sys.executable, "-I", str(SCRIPTS / "usage_log.py"), "finish", "--input", str(path)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            env={**os.environ},
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        output = json.loads(completed.stdout)
+        self.assertTrue(output["ok"])
+        self.assertEqual(output["review"], {"generated": False, "pending": 1, "threshold": 10})
+
+    def test_scripts_write_utf8_whatever_the_console_code_page(self) -> None:
+        # Windows écrit en cp1252 par défaut : la sortie JSON doit rester en UTF-8.
+        for argv in (
+            [str(SCRIPTS / "usage_log.py"), "issues"],
+            [
+                str(SCRIPTS / "review_usage.py"),
+                "--decide",
+                "0001-0010",
+                "--status",
+                "accepted",
+                "--note",
+                "décision",
+            ],
+        ):
+            with self.subTest(script=argv[0]):
+                completed = subprocess.run(
+                    [sys.executable, *argv],
+                    capture_output=True,
+                    check=False,
+                    env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+                )
+                output = json.loads(completed.stdout.decode("utf-8"))
+                self.assertIn("ok", output)
+
+    def test_disabled_log_still_validates_project_root(self) -> None:
+        args = self.args(1)
+        args.project_root = "projet\x00invalide"
+        with patch.dict(os.environ, {"PRODUCT_ADOPTION_REVIEW_DISABLE_LOG": "1"}):
+            with self.assertRaises(ValueError):
+                usage_log.record(args)
+
+    def test_finish_reports_success_when_cleanup_fails(self) -> None:
+        path = self.write_input(1)
+        with patch.object(usage_log, "status", side_effect=OSError("lecture")):
+            result = usage_log.finish(str(path))
+        self.assertTrue(result["record"]["recorded"])
+        self.assertIn("ne pas relancer", result["warning"])
 
 
 if __name__ == "__main__":

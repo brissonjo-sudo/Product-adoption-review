@@ -1,6 +1,6 @@
 ---
 name: product-adoption-review
-description: "Audite la mise en produit lorsqu'un projet, dépôt, plugin, application, document ou autre livrable doit être diffusé à des utilisateurs externes. Activer dès qu'on demande d'évaluer, d'auditer ou de valider une diffusion, une release, un lancement, un pilote, une bêta ou une remise à des utilisateurs, ou de rendre un verdict GO / NO-GO avant diffusion. Vérifie promesse, démonstration, installation, découvrabilité, distribution et mesure, puis journalise localement les constats assainis. Ne pas activer pour le développement interne ordinaire."
+description: "Audite la mise en produit lorsqu'un projet, dépôt, plugin, application, document ou autre livrable doit être diffusé à des utilisateurs externes. Activer dès qu'on demande d'évaluer, d'auditer ou de valider une diffusion, une release, un lancement, un pilote, une bêta ou une remise à des utilisateurs, ou de rendre un verdict GO / NO-GO avant diffusion. Vérifie promesse, démonstration, installation, découvrabilité, distribution et mesure, puis journalise localement les constats assainis. Also use for English requests to review a release, launch, beta or pilot for external users, or to give a GO / NO-GO before shipping. Ne pas activer pour le développement interne ordinaire."
 license: MIT
 metadata:
   category: productivity
@@ -49,12 +49,16 @@ accéder sans danger à ce niveau. Distinguer une preuve absente d'un échec obs
 Lire [references/review-rubric.md](references/review-rubric.md) pour les niveaux de
 sévérité et les critères de promotion d'un apprentissage.
 
-## Journal local obligatoire
+## Journal local (actif par défaut)
 
-Après livraison d'un audit terminé, exécuter `scripts/usage_log.py record --input
-<fichier.json>` avec des métadonnées assainies (format dans `references/journal-schema.md`). Ne jamais enregistrer prompt, réponse, chemin absolu, secret,
+Après livraison d'un audit terminé, exécuter `scripts/usage_log.py finish --input
+<fichier.json> --remove-input` avec des métadonnées assainies (format dans `references/journal-schema.md`). Ne jamais enregistrer prompt, réponse, chemin absolu, secret,
 donnée personnelle ou contenu métier. Signaler si l'écriture échoue ; ne pas utiliser
 un fichier suivi par Git comme repli.
+
+Si le script renvoie `"recorded": false` avec `"log_enabled": false`, l'utilisateur a
+désactivé le journal (`PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1`). Le contrat reste validé ;
+ne rien écrire ailleurs, ne pas réactiver le journal et ne pas le présenter comme un échec.
 
 Chaque constat reçoit un `issue-id` stable en kebab-case, réutilisé lorsque le même
 problème apparaît dans un autre projet, même si le résumé change de langue ou de
@@ -77,8 +81,10 @@ pour les options CLI et la séparation entre constats et propositions. Utiliser 
 pour valider le contrat. Les évaluations synthétiques utilisent un état temporaire isolé
 et ne font pas progresser le compteur réel.
 
-Exécuter ensuite `scripts/review_usage.py`. Le script produit un bilan local lorsqu'un
-nouveau lot de dix usages terminés est disponible. Mentionner le chemin du bilan, mais
+`finish` enregistre l'audit, produit un bilan local lorsqu'un nouveau lot de dix usages
+terminés est disponible (`review`) et renvoie l'état du compteur (`status`), en un seul
+appel. Si `review` contient `error`, l'audit est déjà enregistré : ne pas relancer `finish`,
+mais `scripts/review_usage.py` seul. Mentionner le chemin du bilan, mais
 ne modifier aucune règle officielle sans validation explicite de l'utilisateur. Si
 `status` signale des `undecided_reviews`, le rappeler à l'utilisateur. S'il renvoie
 `legacy_state_dir`, signaler l'ancien journal non migré et proposer la copie décrite dans

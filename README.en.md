@@ -27,7 +27,7 @@ Verdict: **NO-GO for `stable-release`**.
 The verdict is the one observed during the 0.2.0 evaluation
 ([`docs/evaluation-0.2.0.md`](docs/evaluation-0.2.0.md), in French); findings are
 summarized. The evaluation of the current version under Claude Code is in
-[`docs/evaluation-0.3.1.md`](docs/evaluation-0.3.1.md) (in French).
+[`docs/evaluation-0.3.2.md`](docs/evaluation-0.3.2.md) (in French).
 
 ## Local improvement loop
 
@@ -38,7 +38,8 @@ After each completed review, the skill writes a minimal, pseudonymized entry to:
 ```
 
 The project path is hashed and never stored. The script rejects known path, secret
-(`sk-`, `ghp_`, `AKIA`…) and email formats, but this filter is not exhaustive: the agent
+(`sk-`, `ghp_`, `AKIA`…), email, phone, IBAN and code-host URL (`github.com/…`) formats,
+but this filter is not exhaustive: the agent
 remains responsible for never logging prompts, responses, or personal data.
 Every batch of ten uses produces a local Markdown report. The report may propose a
 change, but never modifies the official skill automatically.
@@ -66,6 +67,19 @@ to collect that evidence.
 Requirements: Python 3.10 or later (CI: 3.10 and 3.13 on Ubuntu and Windows; macOS untested), standard library
 only.
 
+**Claude Code, as a plugin** (repository access required while it stays private):
+
+```text
+/plugin install product-adoption-review --marketplace brissonjo-sudo/Product-adoption-review
+```
+
+On Claude Code older than 2.1.275: `/plugin marketplace add brissonjo-sudo/Product-adoption-review`,
+then `/plugin install product-adoption-review@product-adoption-review`. Once the tag is published,
+append `#v0.3.2` to the repository to pin that version. Update with `/plugin marketplace update`,
+uninstall with `/plugin uninstall product-adoption-review`.
+
+**Codex, or Claude Code without a plugin**, by copying:
+
 1. Copy the `skills/product-adoption-review/` folder into the agent's personal skills
    directory:
    - Codex: `~/.agents/skills/product-adoption-review/`;
@@ -89,6 +103,10 @@ State directory (log and reports):
 
 No telemetry and no network calls. The scripts use only the Python standard library and
 fail explicitly if the local log cannot be written.
+
+The log is on by default because it feeds the improvement loop. To turn it off, set
+`PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` (or `true`, `yes`, `oui`): audits still run, `record` still validates the
+contract but writes nothing, and `usage_log.py status` shows `"log_enabled": false`.
 
 The first series of ten uses is described in [`docs/pilot.md`](docs/pilot.md) (in French).
 

@@ -27,7 +27,7 @@ Verdict rendu : **NO-GO pour `stable-release`**.
 Le verdict est celui observé lors de l'évaluation 0.2.0
 ([`docs/evaluation-0.2.0.md`](docs/evaluation-0.2.0.md)) ; les constats sont résumés.
 L'évaluation de la version courante sous Claude Code est dans
-[`docs/evaluation-0.3.1.md`](docs/evaluation-0.3.1.md).
+[`docs/evaluation-0.3.2.md`](docs/evaluation-0.3.2.md).
 
 ## Boucle d'amélioration locale
 
@@ -38,7 +38,8 @@ Après chaque audit terminé, le skill écrit une entrée minimale et pseudonymi
 ```
 
 Le chemin du projet est haché, jamais conservé. Le script refuse les formats connus de
-chemins, de secrets (clés `sk-`, `ghp_`, `AKIA`…) et d'adresses e-mail, mais ce filtre ne
+chemins, de secrets (clés `sk-`, `ghp_`, `AKIA`…), d'adresses e-mail, de téléphones, d'IBAN
+et d'adresses de dépôt (`github.com/…`), mais ce filtre ne
 détecte pas tout : l'agent reste responsable de n'enregistrer ni prompt, ni réponse, ni
 donnée personnelle.
 Chaque lot de dix usages produit un bilan Markdown local. Le bilan peut proposer une
@@ -66,6 +67,20 @@ refuser un pilote destiné à recueillir cette preuve.
 Prérequis : Python 3.10 ou plus récent (CI : 3.10 et 3.13, Ubuntu et Windows ; macOS non testé), bibliothèque
 standard uniquement.
 
+**Claude Code, par plugin** (accès au dépôt requis tant qu'il reste privé) :
+
+```text
+/plugin install product-adoption-review --marketplace brissonjo-sudo/Product-adoption-review
+```
+
+Sur une version de Claude Code antérieure à 2.1.275 :
+`/plugin marketplace add brissonjo-sudo/Product-adoption-review`, puis
+`/plugin install product-adoption-review@product-adoption-review`. Une fois le tag publié,
+ajouter `#v0.3.2` au dépôt pour figer cette version. Mettre à jour avec `/plugin marketplace update`,
+désinstaller avec `/plugin uninstall product-adoption-review`.
+
+**Codex, ou Claude Code sans plugin**, par copie :
+
 1. Copier le dossier `skills/product-adoption-review/` dans le répertoire des skills
    personnels de l'agent :
    - Codex : `~/.agents/skills/product-adoption-review/` ;
@@ -90,6 +105,11 @@ Dossier d'état (journal et bilans) :
 
 Aucune télémétrie et aucun appel réseau. Les scripts utilisent uniquement la bibliothèque
 standard Python et échouent explicitement si le journal local ne peut pas être écrit.
+
+Le journal est actif par défaut, car il alimente la boucle d'amélioration. Pour le couper,
+définir `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` (ou `true`, `yes`, `oui`) : les audits continuent, `record` valide
+toujours le contrat mais n'écrit rien, et `usage_log.py status` affiche
+`"log_enabled": false`.
 
 Le déroulé de la première série de dix usages est détaillé dans [`docs/pilot.md`](docs/pilot.md).
 

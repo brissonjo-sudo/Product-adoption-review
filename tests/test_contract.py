@@ -3,14 +3,15 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractTests(unittest.TestCase):
     def test_plugin_and_skill_names_match(self) -> None:
         manifest = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
-        skill = (ROOT / "skills" / "product-adoption-review" / "SKILL.md").read_text(encoding="utf-8")
+        skill = (ROOT / "skills" / "product-adoption-review" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
         self.assertEqual(manifest["name"], "product-adoption-review")
         self.assertIn("name: product-adoption-review", skill)
 
@@ -24,8 +25,25 @@ class ContractTests(unittest.TestCase):
         assert latest is not None
         self.assertEqual(versions, {latest.group(1)})
 
+    def test_marketplace_lists_the_root_plugin_at_its_version(self) -> None:
+        folder = ROOT / ".claude-plugin"
+        marketplace = json.loads((folder / "marketplace.json").read_text(encoding="utf-8"))
+        plugin = json.loads((folder / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(marketplace["owner"]["name"], plugin["author"]["name"])
+        [entry] = marketplace["plugins"]
+        self.assertEqual(entry["source"], "./")
+        self.assertEqual(entry["name"], plugin["name"])
+        self.assertEqual(entry["version"], plugin["version"])
+        for readme in ("README.md", "README.en.md"):
+            self.assertIn(
+                f"/plugin install {plugin['name']} --marketplace",
+                (ROOT / readme).read_text(encoding="utf-8"),
+            )
+
     def test_current_version_has_an_archived_evaluation(self) -> None:
-        version = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+        version = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))[
+            "version"
+        ]
         self.assertTrue((ROOT / "docs" / f"evaluation-{version}.md").exists())
 
     def test_readmes_link_each_other_and_open_a_feedback_channel(self) -> None:
@@ -53,10 +71,16 @@ class ContractTests(unittest.TestCase):
         self.assertLessEqual(len(description.group(1)), 1024)
         for trigger in ("évaluer", "release", "GO / NO-GO"):
             self.assertIn(trigger, description.group(1))
+        for trigger in ("English", "review a release", "launch", "before shipping"):
+            self.assertIn(trigger, description.group(1))
 
     def test_skill_is_implicitly_discoverable_but_scoped(self) -> None:
-        config = (ROOT / "skills" / "product-adoption-review" / "agents" / "openai.yaml").read_text(encoding="utf-8")
-        skill = (ROOT / "skills" / "product-adoption-review" / "SKILL.md").read_text(encoding="utf-8")
+        config = (ROOT / "skills" / "product-adoption-review" / "agents" / "openai.yaml").read_text(
+            encoding="utf-8"
+        )
+        skill = (ROOT / "skills" / "product-adoption-review" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("allow_implicit_invocation: true", config)
         self.assertIn("Ne pas", skill)
         self.assertIn("développement interne", skill)
