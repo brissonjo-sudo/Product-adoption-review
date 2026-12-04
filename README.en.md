@@ -27,7 +27,7 @@ Verdict: **NO-GO for `stable-release`**.
 The verdict is the one observed during the 0.2.0 evaluation
 ([`docs/evaluation-0.2.0.md`](docs/evaluation-0.2.0.md), in French); findings are
 summarized. The evaluation of the current version under Claude Code is in
-[`docs/evaluation-0.3.1.md`](docs/evaluation-0.3.1.md) (in French).
+[`docs/evaluation-0.3.2.md`](docs/evaluation-0.3.2.md) (in French).
 
 ## Local improvement loop
 
