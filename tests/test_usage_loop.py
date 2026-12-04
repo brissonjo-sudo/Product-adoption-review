@@ -280,6 +280,77 @@ class UsageLoopTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 usage_log._safe_text(value, "decision")
 
+    def test_audit_2026_12_secret_and_personal_formats_are_rejected(self) -> None:
+        values = [
+            "Contact 06 12 34 56 78",
+            "appeler +33 6 12 34 56 78",
+            "IBAN FR76 3000 6000 0112 3456 7890 189",
+            "IBAN FR7630006000011234567890189",
+            "clé xoxb-123456789012-abcdefgh",
+            "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.sig",
+            "AIzaSyA1234567890abcdefghijklmnopqrstuv",
+            "jeton: abcdef",
+            "mot de passe = hunter2",
+        ]
+        for value in values:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                usage_log._safe_text(value, "decision")
+
+    def test_relative_folder_names_and_ordinary_numbers_are_accepted(self) -> None:
+        values = [
+            "Le dossier /docs/ manque",
+            "Version 0.3.1 publiée le 2026-11-06",
+            "14 usages sur 3 projets",
+        ]
+        for value in values:
+            with self.subTest(value=value):
+                self.assertEqual(usage_log._safe_text(value, "decision"), value)
+
+    def test_existing_install_id_is_reused_not_overwritten(self) -> None:
+        root = Path(self.temp.name)
+        (root / "install-id").write_text("fixe\n", encoding="utf-8")
+        first = usage_log.project_id("projet", root)
+        self.assertEqual(first, usage_log.project_id("projet", root))
+        self.assertEqual((root / "install-id").read_text(encoding="utf-8"), "fixe\n")
+
+    def test_install_id_is_created_once(self) -> None:
+        root = Path(self.temp.name)
+        first = usage_log.project_id("projet", root)
+        stored = (root / "install-id").read_text(encoding="utf-8")
+        self.assertEqual(first, usage_log.project_id("projet", root))
+        self.assertEqual(stored, (root / "install-id").read_text(encoding="utf-8"))
+
+    def test_review_reads_journal_under_lock(self) -> None:
+        for index in range(10):
+            usage_log.record(self.args(index))
+        lock = Path(self.temp.name) / ".write.lock"
+        original = review_usage.read_jsonl
+        seen: list[bool] = []
+
+        def checked(path: Path):
+            seen.append(lock.exists())
+            return original(path)
+
+        with patch.object(review_usage, "read_jsonl", checked):
+            result = review_usage.generate()
+        self.assertTrue(result["generated"])
+        self.assertTrue(seen and all(seen))
+        self.assertFalse(lock.exists())
+        self.assertEqual(
+            [p.name for p in (Path(self.temp.name) / "reviews").iterdir()], ["0001-0010.md"]
+        )
+
+    def test_review_tolerates_incomplete_legacy_event(self) -> None:
+        log = Path(self.temp.name) / "usage.jsonl"
+        legacy = {"usage_id": "legacy-0", "completed": True, "findings": [{"summary": "ancien"}]}
+        log.write_text(json.dumps(legacy) + "\n", encoding="utf-8")
+        for index in range(1, 10):
+            usage_log.record(self.args(index))
+        result = review_usage.generate()
+        self.assertTrue(result["generated"])
+        report = Path(result["report"]).read_text(encoding="utf-8")
+        self.assertIn('"unknown": 1', report)
+
     def test_public_url_without_query_is_accepted(self) -> None:
         url = "https://github.com/o/r/releases"
         self.assertEqual(usage_log._safe_text(url, "channel"), url)

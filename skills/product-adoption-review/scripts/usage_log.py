@@ -47,14 +47,21 @@ SENSITIVE_PATTERNS = (
     re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]"),  # lecteur Windows, pas « https:/ »
     re.compile(r"\\\\[\w.-]+[\\/]"),  # chemin UNC
     re.compile(r"~[\\/]"),
-    re.compile(r"(?:^|[\s(\"'=])/[\w.-]+/"),  # chemin absolu Unix
+    # Chemin absolu Unix à deux segments au moins : « /docs/ » seul reste un nom de dossier relatif.
+    re.compile(r"(?:^|[\s(\"'=])/[\w.-]+/[\w.-]+"),
     re.compile(r"/(?:Users|home)/", re.IGNORECASE),
     re.compile(r"\b(?:sk|ghp|github_pat)_[A-Za-z0-9_-]{8,}\b"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
     re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{8,}"),  # jeton Slack
+    re.compile(r"\beyJ[\w-]{8,}\.[\w-]{8,}\."),  # JWT
+    re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),  # clé Google
     re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
     re.compile(r"\b(?:password|passwd|token|secret|api[_-]?key)\s*[:=]", re.IGNORECASE),
+    re.compile(r"\b(?:jeton|mot de passe|cl[ée] (?:d'api|api))\s*[:=]", re.IGNORECASE),
     re.compile(r"https?://\S+\?\S+"),
+    re.compile(r"(?<![\w.])\+?\d(?:[ .-]?\d){8,}\b"),  # téléphone ou long identifiant
+    re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b"),  # IBAN
 )
 ISSUE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 KNOWN_ISSUE_IDS = {
@@ -121,10 +128,19 @@ def _safe_text(value: str, field: str) -> str:
 
 def _install_id(root: Path) -> str:
     path = root / "install-id"
-    if path.exists():
-        return path.read_text(encoding="utf-8").strip()
     value = str(uuid.uuid4())
-    path.write_text(value + "\n", encoding="utf-8")
+    try:
+        # Création exclusive : deux premiers lancements simultanés partagent le même pseudonyme.
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        for _ in range(20):  # l'autre processus peut ne pas avoir encore écrit
+            existing = path.read_text(encoding="utf-8").strip()
+            if existing:
+                return existing
+            time.sleep(0.01)
+        raise ValueError(f"install-id vide : {path}") from None
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(value + "\n")
     return value
 
 
