@@ -91,6 +91,11 @@ Dossier d'état (journal et bilans) :
 Aucune télémétrie et aucun appel réseau. Les scripts utilisent uniquement la bibliothèque
 standard Python et échouent explicitement si le journal local ne peut pas être écrit.
 
+Le journal est actif par défaut, car il alimente la boucle d'amélioration. Pour le couper,
+définir `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` : les audits continuent, `record` valide
+toujours le contrat mais n'écrit rien, et `usage_log.py status` affiche
+`"log_enabled": false`.
+
 Le déroulé de la première série de dix usages est détaillé dans [`docs/pilot.md`](docs/pilot.md).
 
 ## Retours

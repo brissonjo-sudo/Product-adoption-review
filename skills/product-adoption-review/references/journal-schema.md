@@ -76,6 +76,13 @@ contient jamais le nom d'un projet, d'un produit, d'un service ou d'une version.
 un problème réellement nouveau mérite un nouvel identifiant. Ne pas fusionner des
 problèmes distincts pour atteindre un seuil.
 
+## Journal désactivé
+
+Avec `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` (ou `true`, `yes`, `oui`), `record` valide
+les arguments et renvoie l'événement avec `"recorded": false` sans créer de fichier ;
+`status` renvoie `"log_enabled": false` ; `review_usage.py` ne génère aucun bilan et
+refuse `--decide`. Ne pas contourner ce choix de l'utilisateur.
+
 ## Validation isolée
 
 Pour une fixture synthétique ou un test du schéma, définir

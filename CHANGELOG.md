@@ -1,5 +1,10 @@
 # Changelog
 
+## Non publié
+
+- Journal local actif par défaut, désactivable par `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` :
+  le contrat reste validé, rien n'est écrit, `status` signale `log_enabled`.
+
 ## [0.3.2] - 2026-12-04
 
 - Revue du bilan 0011-0020 acceptée. Étape 9 : avant une diffusion publique, vérifier

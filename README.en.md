@@ -90,6 +90,10 @@ State directory (log and reports):
 No telemetry and no network calls. The scripts use only the Python standard library and
 fail explicitly if the local log cannot be written.
 
+The log is on by default because it feeds the improvement loop. To turn it off, set
+`PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1`: audits still run, `record` still validates the
+contract but writes nothing, and `usage_log.py status` shows `"log_enabled": false`.
+
 The first series of ten uses is described in [`docs/pilot.md`](docs/pilot.md) (in French).
 
 ## Feedback
