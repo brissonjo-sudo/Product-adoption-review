@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 import uuid
@@ -480,6 +481,27 @@ def args_from_file(path: str) -> argparse.Namespace:
     return argparse.Namespace(**data)
 
 
+def finish(input_path: str, threshold: int = DEFAULT_THRESHOLD, remove_input: bool = False) -> dict[str, Any]:
+    """Enregistre l'audit, génère le bilan s'il est dû et renvoie l'état, en un appel."""
+    if threshold < 1:
+        raise ValueError("threshold doit être positif")
+    event = record(args_from_file(input_path))
+    # python -I n'ajoute pas le dossier du script au chemin d'import : l'ajouter explicitement.
+    folder = str(Path(__file__).resolve().parent)
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    from review_usage import generate  # import tardif : review_usage importe ce module
+
+    try:
+        review = generate(threshold)
+    except (OSError, TimeoutError, ValueError) as exc:
+        # L'audit est déjà enregistré : ne pas inviter à relancer finish, ce qui le doublerait.
+        review = {"generated": False, "error": str(exc), "retry": "review_usage.py"}
+    if remove_input:
+        Path(input_path).unlink(missing_ok=True)
+    return {"record": event, "review": review, "status": status(threshold)}
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -500,6 +522,14 @@ def build_parser() -> argparse.ArgumentParser:
     status_parser = subparsers.add_parser("status")
     status_parser.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD)
     subparsers.add_parser("issues")
+    finish_parser = subparsers.add_parser(
+        "finish", help="record --input, puis bilan éventuel et état, en un seul appel"
+    )
+    finish_parser.add_argument("--input", required=True, help="fichier JSON de record")
+    finish_parser.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD)
+    finish_parser.add_argument(
+        "--remove-input", action="store_true", help="supprimer le fichier après succès"
+    )
     return parser
 
 
@@ -521,6 +551,8 @@ def main(argv: list[str] | None = None) -> int:
             result = record(args_from_file(args.input) if args.input else args)
         elif args.command == "issues":
             result = issues()
+        elif args.command == "finish":
+            result = finish(args.input, args.threshold, args.remove_input)
         else:
             result = status(args.threshold)
     except (OSError, TimeoutError, ValueError) as exc:

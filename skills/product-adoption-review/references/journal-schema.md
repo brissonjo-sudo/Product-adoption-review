@@ -12,8 +12,14 @@ Dans les champs texte, écrire les chemins relatifs sans barre initiale (par exe
 d'écriture de l'agent, puis exécuter une commande courte :
 
 ```bash
-python <dossier-du-skill>/scripts/usage_log.py record --input <fichier.json>
+python <dossier-du-skill>/scripts/usage_log.py finish --input <fichier.json> --remove-input
 ```
+
+`finish` enchaîne `record --input`, la génération éventuelle du bilan
+(`review_usage.py`) et `status`, puis supprime le fichier d'entrée si l'enregistrement a
+réussi. La sortie contient `record`, `review` et `status`. Une erreur de bilan est rendue
+dans `review.error` sans annuler l'enregistrement : relancer alors `review_usage.py` seul,
+jamais `finish`, qui doublerait l'audit. `record --input` reste disponible seul.
 
 Une longue ligne de commande pleine de guillemets peut être refusée par le contrôle des
 commandes de l'agent ou par Windows. Le fichier reprend les noms d'arguments ci-dessous en
@@ -37,7 +43,7 @@ commandes de l'agent ou par Windows. Le fichier reprend les noms d'arguments ci-
 ```
 
 Le script refuse tout champ inconnu et tout mélange de `--input` avec d'autres options.
-Supprimer le fichier temporaire après un enregistrement réussi.
+Avec `record` seul, supprimer le fichier temporaire après un enregistrement réussi.
 
 ## Arguments
 

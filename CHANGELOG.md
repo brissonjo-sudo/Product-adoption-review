@@ -14,6 +14,9 @@
 - `.claude-plugin/marketplace.json` : installation sous Claude Code par
   `/plugin install … --marketplace`, validée par `claude plugin validate` ; la copie manuelle
   reste documentée pour Codex.
+- `usage_log.py finish --input fichier.json --remove-input` : enregistrement, bilan
+  éventuel et état en un seul appel, au lieu de trois appels et d'une suppression. Une
+  erreur de bilan n'annule pas l'enregistrement et n'invite pas à le relancer.
 
 ## [0.3.2] - 2026-12-04
 

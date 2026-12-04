@@ -579,6 +579,45 @@ with _lock(root):
         self.assertTrue(event["recorded"])
         self.assertTrue(usage_log.status()["log_enabled"])
 
+    def write_input(self, index: int, name: str = "audit.json") -> Path:
+        args = vars(self.args(index))
+        path = Path(self.temp.name) / name
+        path.write_text(json.dumps(args, ensure_ascii=False), encoding="utf-8")
+        return path
+
+    def test_finish_records_reviews_and_reports_in_one_call(self) -> None:
+        for index in range(9):
+            usage_log.record(self.args(index))
+        path = self.write_input(9)
+        result = usage_log.finish(str(path), remove_input=True)
+        self.assertTrue(result["record"]["recorded"])
+        self.assertTrue(result["review"]["generated"])
+        self.assertEqual(result["status"]["undecided_reviews"], ["0001-0010"])
+        self.assertFalse(path.exists())
+
+    def test_finish_keeps_input_unless_asked_and_survives_review_error(self) -> None:
+        path = self.write_input(1)
+        with patch.object(review_usage, "generate", side_effect=TimeoutError("verrou")):
+            with patch.dict(sys.modules, {"review_usage": review_usage}):
+                result = usage_log.finish(str(path))
+        self.assertTrue(result["record"]["recorded"])
+        self.assertFalse(result["review"]["generated"])
+        self.assertIn("verrou", result["review"]["error"])
+        self.assertTrue(path.exists())
+        self.assertEqual(usage_log.status()["total_completed"], 1)
+
+    def test_finish_runs_from_the_command_line_in_isolated_mode(self) -> None:
+        path = self.write_input(1)
+        completed = subprocess.run(
+            [sys.executable, "-I", str(SCRIPTS / "usage_log.py"), "finish", "--input", str(path)],
+            capture_output=True, text=True, encoding="utf-8", check=False,
+            env={**os.environ},
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        output = json.loads(completed.stdout)
+        self.assertTrue(output["ok"])
+        self.assertEqual(output["review"], {"generated": False, "pending": 1, "threshold": 10})
+
 
 if __name__ == "__main__":
     unittest.main()
