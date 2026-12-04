@@ -172,7 +172,14 @@ def _install_id(root: Path) -> str:
     return value
 
 
+def _check_project_root(project_root: str) -> None:
+    # Path.resolve() refuse le caractère nul sous Linux mais pas sous Windows.
+    if not project_root.strip() or "\x00" in project_root:
+        raise ValueError("project_root: chemin vide ou invalide")
+
+
 def _project_id_locked(project_root: str, root: Path) -> str:
+    _check_project_root(project_root)
     normalized = str(Path(project_root).resolve()).casefold()
     digest = hashlib.sha256(f"{_install_id(root)}\0{normalized}".encode()).hexdigest()
     return digest[:16]
@@ -388,7 +395,7 @@ def record(args: argparse.Namespace) -> dict[str, Any]:
         "outcome": _safe_text(args.outcome, "outcome"),
         "completed": bool(args.completed),
     }
-    Path(args.project_root).resolve()  # même validation que le haché, journal actif ou non
+    _check_project_root(args.project_root)  # journal actif ou non
     if not log_enabled():
         # Contrat validé, rien n'est écrit : ni journal, ni dossier d'état, ni identifiant.
         return {**event, "recorded": False, "log_enabled": False, "new_issue_ids": []}
