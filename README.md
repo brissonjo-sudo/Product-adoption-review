@@ -67,6 +67,20 @@ refuser un pilote destiné à recueillir cette preuve.
 Prérequis : Python 3.10 ou plus récent (CI : 3.10 et 3.13, Ubuntu et Windows ; macOS non testé), bibliothèque
 standard uniquement.
 
+**Claude Code, par plugin** (accès au dépôt requis tant qu'il reste privé) :
+
+```text
+/plugin install product-adoption-review --marketplace brissonjo-sudo/Product-adoption-review
+```
+
+Sur une version de Claude Code antérieure à 2.1.275 :
+`/plugin marketplace add brissonjo-sudo/Product-adoption-review`, puis
+`/plugin install product-adoption-review@product-adoption-review`. Ajouter `#v0.3.2` au
+dépôt pour figer une version publiée. Mettre à jour avec `/plugin marketplace update`,
+désinstaller avec `/plugin uninstall product-adoption-review`.
+
+**Codex, ou Claude Code sans plugin**, par copie :
+
 1. Copier le dossier `skills/product-adoption-review/` dans le répertoire des skills
    personnels de l'agent :
    - Codex : `~/.agents/skills/product-adoption-review/` ;

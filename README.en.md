@@ -67,6 +67,19 @@ to collect that evidence.
 Requirements: Python 3.10 or later (CI: 3.10 and 3.13 on Ubuntu and Windows; macOS untested), standard library
 only.
 
+**Claude Code, as a plugin** (repository access required while it stays private):
+
+```text
+/plugin install product-adoption-review --marketplace brissonjo-sudo/Product-adoption-review
+```
+
+On Claude Code older than 2.1.275: `/plugin marketplace add brissonjo-sudo/Product-adoption-review`,
+then `/plugin install product-adoption-review@product-adoption-review`. Append `#v0.3.2`
+to the repository to pin a released version. Update with `/plugin marketplace update`,
+uninstall with `/plugin uninstall product-adoption-review`.
+
+**Codex, or Claude Code without a plugin**, by copying:
+
 1. Copy the `skills/product-adoption-review/` folder into the agent's personal skills
    directory:
    - Codex: `~/.agents/skills/product-adoption-review/`;

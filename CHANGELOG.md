@@ -11,6 +11,9 @@
   refusée, car elle nomme un compte ou un projet et annule le hachage de `project_root`.
   Revient sur la décision 0.2.0 qui acceptait toute URL publique sans paramètres ; les
   autres URL publiques restent acceptées.
+- `.claude-plugin/marketplace.json` : installation sous Claude Code par
+  `/plugin install … --marketplace`, validée par `claude plugin validate` ; la copie manuelle
+  reste documentée pour Codex.
 
 ## [0.3.2] - 2026-12-04
 

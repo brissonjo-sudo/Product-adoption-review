@@ -24,6 +24,21 @@ class ContractTests(unittest.TestCase):
         assert latest is not None
         self.assertEqual(versions, {latest.group(1)})
 
+    def test_marketplace_lists_the_root_plugin_at_its_version(self) -> None:
+        folder = ROOT / ".claude-plugin"
+        marketplace = json.loads((folder / "marketplace.json").read_text(encoding="utf-8"))
+        plugin = json.loads((folder / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(marketplace["owner"]["name"], plugin["author"]["name"])
+        [entry] = marketplace["plugins"]
+        self.assertEqual(entry["source"], "./")
+        self.assertEqual(entry["name"], plugin["name"])
+        self.assertEqual(entry["version"], plugin["version"])
+        for readme in ("README.md", "README.en.md"):
+            self.assertIn(
+                f"/plugin install {plugin['name']} --marketplace",
+                (ROOT / readme).read_text(encoding="utf-8"),
+            )
+
     def test_current_version_has_an_archived_evaluation(self) -> None:
         version = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
         self.assertTrue((ROOT / "docs" / f"evaluation-{version}.md").exists())

@@ -1,0 +1,17 @@
+{
+  "name": "product-adoption-review",
+  "description": "Audit external releases before distribution.",
+  "owner": {
+    "name": "brissonjo-sudo",
+    "url": "https://github.com/brissonjo-sudo"
+  },
+  "plugins": [
+    {
+      "name": "product-adoption-review",
+      "source": "./",
+      "description": "Audit external releases for positioning, installability, discoverability, distribution, and evidence.",
+      "version": "0.3.2",
+      "category": "productivity"
+    }
+  ]
+}
