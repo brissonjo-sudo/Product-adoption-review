@@ -2,13 +2,15 @@
 
 ## Non publié
 
-- Journal local actif par défaut, désactivable par `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` :
-  le contrat reste validé, rien n'est écrit, `status` signale `log_enabled`.
+- Journal local actif par défaut (section du SKILL renommée « Journal local (actif par
+  défaut) »), désactivable par `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` : le contrat reste
+  validé, rien n'est écrit (ni dossier d'état, ni identifiant), `status` signale
+  `log_enabled`. La sortie de `record` contient désormais `recorded` et `log_enabled`.
 - Prénom retiré des fichiers suivis (CHANGELOG, tests), conformément à l'étape 9.
 - Description du skill : déclencheurs anglais explicites (revue de release, lancement,
   bêta, pilote, GO / NO-GO avant diffusion), testés par le contrat.
-- Journal : une adresse `github.com`, `gitlab.com` ou `bitbucket.org` suivie d'un chemin est
-  refusée, car elle nomme un compte ou un projet et annule le hachage de `project_root`.
+- Journal : une adresse `github.com`, `gitlab.com` ou `bitbucket.org` (hôte nu, `www.` ou
+  `gist.`) suivie d'un chemin est refusée, y compris `github.com/features`, car elle nomme un compte ou un projet et annule le hachage de `project_root`.
   Revient sur la décision 0.2.0 qui acceptait toute URL publique sans paramètres ; les
   autres URL publiques restent acceptées.
 - `.claude-plugin/marketplace.json` : installation sous Claude Code par
@@ -16,10 +18,13 @@
   reste documentée pour Codex.
 - `usage_log.py finish --input fichier.json --remove-input` : enregistrement, bilan
   éventuel et état en un seul appel, au lieu de trois appels et d'une suppression. Une
-  erreur de bilan n'annule pas l'enregistrement et n'invite pas à le relancer.
+  erreur de bilan, de suppression ou de lecture de l'état n'annule pas l'enregistrement et
+  n'invite pas à le relancer.
 - CI : job `lint` avec ruff (règles E, F, W, I, B, UP, format) et mypy sur les scripts,
   vérifiés pour Linux et Windows ; configuration dans `pyproject.toml`, outils de
-  développement seulement.
+  développement seulement. `AGENTS.md` liste les contrôles à lancer avant une PR.
+- Sortie JSON des scripts toujours en UTF-8 : sous Windows (cp1252), les accents de
+  `issues`, `record` ou `finish` n'étaient pas lisibles en UTF-8 par un agent.
 
 ## [0.3.2] - 2026-12-04
 

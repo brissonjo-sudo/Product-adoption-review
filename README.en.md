@@ -74,8 +74,8 @@ only.
 ```
 
 On Claude Code older than 2.1.275: `/plugin marketplace add brissonjo-sudo/Product-adoption-review`,
-then `/plugin install product-adoption-review@product-adoption-review`. Append `#v0.3.2`
-to the repository to pin a released version. Update with `/plugin marketplace update`,
+then `/plugin install product-adoption-review@product-adoption-review`. Once the tag is published,
+append `#v0.3.2` to the repository to pin that version. Update with `/plugin marketplace update`,
 uninstall with `/plugin uninstall product-adoption-review`.
 
 **Codex, or Claude Code without a plugin**, by copying:
@@ -105,7 +105,7 @@ No telemetry and no network calls. The scripts use only the Python standard libr
 fail explicitly if the local log cannot be written.
 
 The log is on by default because it feeds the improvement loop. To turn it off, set
-`PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1`: audits still run, `record` still validates the
+`PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` (or `true`, `yes`, `oui`): audits still run, `record` still validates the
 contract but writes nothing, and `usage_log.py status` shows `"log_enabled": false`.
 
 The first series of ten uses is described in [`docs/pilot.md`](docs/pilot.md) (in French).

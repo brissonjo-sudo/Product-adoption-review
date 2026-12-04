@@ -64,7 +64,10 @@ SENSITIVE_PATTERNS = (
     re.compile(r"\b(?:jeton|mot de passe|cl[ée] (?:d['’]api|api))\s*[:=]", re.IGNORECASE),
     re.compile(r"https?://\S+\?\S+"),
     # Une adresse d'hébergeur de code avec chemin nomme un compte ou un projet.
-    re.compile(r"\b(?:github\.com|gitlab\.com|bitbucket\.org)/[\w.-]+", re.IGNORECASE),
+    re.compile(
+        r"(?<![\w.-])(?:www\.|gist\.)?(?:github\.com|gitlab\.com|bitbucket\.org)/[\w.-]+",
+        re.IGNORECASE,
+    ),
     # Téléphone français (0X XX XX XX XX) ou international (+indicatif) ; pas les dates ni montants.
     re.compile(r"(?<![\w.+-])(?:0[1-9](?:[ .-]?\d{2}){4}|\+\d{1,3}(?:[ .-]?\d){7,})(?!\d)"),
     re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b"),  # IBAN
@@ -385,6 +388,7 @@ def record(args: argparse.Namespace) -> dict[str, Any]:
         "outcome": _safe_text(args.outcome, "outcome"),
         "completed": bool(args.completed),
     }
+    Path(args.project_root).resolve()  # même validation que le haché, journal actif ou non
     if not log_enabled():
         # Contrat validé, rien n'est écrit : ni journal, ni dossier d'état, ni identifiant.
         return {**event, "recorded": False, "log_enabled": False, "new_issue_ids": []}
@@ -506,9 +510,14 @@ def finish(
     except (OSError, TimeoutError, ValueError) as exc:
         # L'audit est déjà enregistré : ne pas inviter à relancer finish, ce qui le doublerait.
         review = {"generated": False, "error": str(exc), "retry": "review_usage.py"}
-    if remove_input:
-        Path(input_path).unlink(missing_ok=True)
-    return {"record": event, "review": review, "status": status(threshold)}
+    result: dict[str, Any] = {"record": event, "review": review}
+    try:
+        if remove_input:
+            Path(input_path).unlink(missing_ok=True)
+        result["status"] = status(threshold)
+    except (OSError, ValueError) as exc:
+        result["warning"] = f"audit enregistré ; ne pas relancer finish : {exc}"
+    return result
 
 
 def build_parser() -> argparse.ArgumentParser:

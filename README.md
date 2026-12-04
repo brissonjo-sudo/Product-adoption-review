@@ -75,8 +75,8 @@ standard uniquement.
 
 Sur une version de Claude Code antérieure à 2.1.275 :
 `/plugin marketplace add brissonjo-sudo/Product-adoption-review`, puis
-`/plugin install product-adoption-review@product-adoption-review`. Ajouter `#v0.3.2` au
-dépôt pour figer une version publiée. Mettre à jour avec `/plugin marketplace update`,
+`/plugin install product-adoption-review@product-adoption-review`. Une fois le tag publié,
+ajouter `#v0.3.2` au dépôt pour figer cette version. Mettre à jour avec `/plugin marketplace update`,
 désinstaller avec `/plugin uninstall product-adoption-review`.
 
 **Codex, ou Claude Code sans plugin**, par copie :
@@ -107,7 +107,7 @@ Aucune télémétrie et aucun appel réseau. Les scripts utilisent uniquement la
 standard Python et échouent explicitement si le journal local ne peut pas être écrit.
 
 Le journal est actif par défaut, car il alimente la boucle d'amélioration. Pour le couper,
-définir `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` : les audits continuent, `record` valide
+définir `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` (ou `true`, `yes`, `oui`) : les audits continuent, `record` valide
 toujours le contrat mais n'écrit rien, et `usage_log.py status` affiche
 `"log_enabled": false`.
 

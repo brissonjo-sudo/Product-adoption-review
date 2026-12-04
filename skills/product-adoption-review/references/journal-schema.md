@@ -84,6 +84,11 @@ problèmes distincts pour atteindre un seuil.
 
 ## Journal désactivé
 
+La sortie de `record` reprend l'événement et ajoute `recorded` (`true` si l'événement est
+écrit) et `log_enabled`. Avec `finish`, une clé `warning` signale un incident survenu après
+l'enregistrement (suppression du fichier, lecture de l'état) : l'audit est enregistré, ne
+pas relancer `finish`.
+
 Avec `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` (ou `true`, `yes`, `oui`), `record` valide
 les arguments et renvoie l'événement avec `"recorded": false` sans créer de fichier ;
 `status` renvoie `"log_enabled": false` ; `review_usage.py` ne génère aucun bilan et

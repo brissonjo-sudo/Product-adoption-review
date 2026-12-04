@@ -420,7 +420,12 @@ print(project_id('projet', root))
         for value in values:
             with self.subTest(value=value), self.assertRaises(ValueError):
                 usage_log._safe_text(value, "channel")
-        for value in ("release GitHub publique", "page github.com sans chemin"):
+        for value in (
+            "release GitHub publique",
+            "page github.com sans chemin",
+            "docs.github.com/en/actions",
+            "api.github.com/repos",
+        ):
             with self.subTest(value=value):
                 self.assertEqual(usage_log._safe_text(value, "channel"), value)
 
@@ -647,6 +652,20 @@ with _lock(root):
                 )
                 output = json.loads(completed.stdout.decode("utf-8"))
                 self.assertIn("ok", output)
+
+    def test_disabled_log_still_validates_project_root(self) -> None:
+        args = self.args(1)
+        args.project_root = "projet\x00invalide"
+        with patch.dict(os.environ, {"PRODUCT_ADOPTION_REVIEW_DISABLE_LOG": "1"}):
+            with self.assertRaises(ValueError):
+                usage_log.record(args)
+
+    def test_finish_reports_success_when_cleanup_fails(self) -> None:
+        path = self.write_input(1)
+        with patch.object(usage_log, "status", side_effect=OSError("lecture")):
+            result = usage_log.finish(str(path))
+        self.assertTrue(result["record"]["recorded"])
+        self.assertIn("ne pas relancer", result["warning"])
 
 
 if __name__ == "__main__":
