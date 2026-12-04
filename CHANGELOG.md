@@ -9,12 +9,10 @@
   `install-prerequisite-unverified`, `docs-out-of-sync`, `distribution-status-ambiguity`.
 - Audit multi-angles du 2026-12-04 ([`docs/audit-2026-12-04.md`](docs/audit-2026-12-04.md)) :
   - filtre du journal : téléphones, IBAN, jetons Slack, JWT, clés Google et mots-clés
-    français (`jeton:`, `mot de passe:`) refusés ; « /docs/ » n'est plus pris pour un
-    chemin absolu (deux segments exigés) ;
-  - `review_usage.py` lit, rédige et enregistre un bilan sous un seul verrou : deux
-    exécutions simultanées ne dupliquent plus un lot ; écriture du rapport atomique ;
-  - `install-id` créé de façon exclusive : pas de pseudonymes divergents au premier usage ;
-  - un ancien événement sans catégorie ni projet ne fait plus échouer le bilan.
+    français refusés ; utiliser `docs/` sans barre initiale pour un chemin relatif ;
+  - verrou système pour la génération des bilans et la création atomique de l'identifiant
+    d'installation ; écriture du rapport atomique ;
+  - le bilan tolère les anciens événements incomplets, sans compter les projets inconnus.
 
 ## [0.3.1] - 2026-11-06
 

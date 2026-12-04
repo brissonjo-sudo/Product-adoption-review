@@ -21,6 +21,7 @@ from usage_log import (  # noqa: E402
     _lock,
     _safe_text,
     append_jsonl,
+    known_project_id,
     read_jsonl,
     state_dir,
 )
@@ -47,7 +48,7 @@ def _group_findings(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "categories": [],
             "severities": [],
             "summaries": [],
-            "projects": [],
+            "projects": set(),
             "uses": set(),
             "evidence_statuses": [],
             "version_scopes": [],
@@ -71,7 +72,9 @@ def _group_findings(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             group["categories"].append(str(finding.get("category", "unknown")))
             group["severities"].append(str(finding.get("severity", "info")))
             group["summaries"].append(str(finding.get("summary", "")))
-            group["projects"].append(str(event.get("project_id", "unknown")))
+            project = known_project_id(event)
+            if project is not None:
+                group["projects"].add(project)
             group["evidence_statuses"].append(
                 str(finding.get("evidence_status", "unverified"))
             )
@@ -100,7 +103,7 @@ def _group_findings(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "severity": severity,
                 "summary": _most_common(group["summaries"], "Résumé indisponible"),
                 "occurrences": len(group["uses"]),
-                "projects": len(set(group["projects"])),
+                "projects": len(group["projects"]),
                 "evidence_statuses": sorted(set(group["evidence_statuses"])),
                 "version_scopes": sorted(set(group["version_scopes"])),
                 "target_stages": sorted(set(group["target_stages"])),
@@ -166,11 +169,14 @@ def _render(
     candidates = [
         item for item in _candidate_findings(history) if item["issue_id"] in batch_ids
     ]
+    projects = {
+        project for event in events if (project := known_project_id(event)) is not None
+    }
     lines = [
         f"# Bilan d'usage {batch_id}",
         "",
         f"Usages terminés couverts : {start} à {end}.",
-        f"Projets pseudonymisés distincts : {len({event.get('project_id', 'unknown') for event in events})}.",
+        f"Projets pseudonymisés distincts : {len(projects)}.",
         "",
         "## Répartition",
         "",

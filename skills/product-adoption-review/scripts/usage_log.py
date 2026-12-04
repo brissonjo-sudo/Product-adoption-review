@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
 import re
+import tempfile
 import time
 import uuid
 from contextlib import contextmanager
@@ -17,7 +19,7 @@ from typing import Any, BinaryIO, Iterator
 
 SCHEMA_VERSION = 2
 DEFAULT_THRESHOLD = 10
-STALE_LOCK_SECONDS = 60
+LOCK_NAME = ".journal.lock"
 MAX_FINDINGS = 4
 SEVERITIES = {"info", "minor", "major", "blocker"}
 EVIDENCE_STATUSES = {"observed", "declared", "unverified", "contradictory"}
@@ -47,8 +49,7 @@ SENSITIVE_PATTERNS = (
     re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]"),  # lecteur Windows, pas « https:/ »
     re.compile(r"\\\\[\w.-]+[\\/]"),  # chemin UNC
     re.compile(r"~[\\/]"),
-    # Chemin absolu Unix à deux segments au moins : « /docs/ » seul reste un nom de dossier relatif.
-    re.compile(r"(?:^|[\s(\"'=])/[\w.-]+/[\w.-]+"),
+    re.compile(r"(?:^|[\s(\"'=])/[\w.-]+/"),  # chemin absolu Unix
     re.compile(r"/(?:Users|home)/", re.IGNORECASE),
     re.compile(r"\b(?:sk|ghp|github_pat)_[A-Za-z0-9_-]{8,}\b"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
@@ -128,63 +129,93 @@ def _safe_text(value: str, field: str) -> str:
 
 
 def _install_id(root: Path) -> str:
+    """Lire ou publier un identifiant complet, sous le verrou du journal."""
     path = root / "install-id"
-    value = str(uuid.uuid4())
     try:
-        # Création exclusive : deux premiers lancements simultanés partagent le même pseudonyme.
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        for _ in range(20):  # l'autre processus peut ne pas avoir encore écrit
-            try:
-                existing = path.read_text(encoding="utf-8").strip()
-            except PermissionError:  # Windows : fichier encore ouvert par l'autre processus
-                existing = ""
-            if existing:
-                return existing
-            time.sleep(0.01)
-        # Fichier resté vide : son créateur est mort avant d'écrire. Le remplacer.
-        temporary = path.with_name(f".install-id.{uuid.uuid4().hex}.tmp")
-        temporary.write_text(value + "\n", encoding="utf-8")
+        existing = path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        existing = ""
+    if existing:
+        return existing
+
+    value = str(uuid.uuid4())
+    fd, name = tempfile.mkstemp(prefix=".install-id.", suffix=".tmp", dir=root)
+    temporary = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(value + "\n")
         os.replace(temporary, path)
-        return value
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(value + "\n")
+    finally:
+        temporary.unlink(missing_ok=True)
     return value
 
 
-def project_id(project_root: str, root: Path) -> str:
+def _project_id_locked(project_root: str, root: Path) -> str:
     normalized = str(Path(project_root).resolve()).casefold()
     digest = hashlib.sha256(f"{_install_id(root)}\0{normalized}".encode()).hexdigest()
     return digest[:16]
 
 
+def project_id(project_root: str, root: Path) -> str:
+    with _lock(root):
+        return _project_id_locked(project_root, root)
+
+
+def known_project_id(event: dict[str, Any]) -> str | None:
+    value = event.get("project_id")
+    if isinstance(value, str) and value.strip() and value.strip().casefold() != "unknown":
+        return value.strip()
+    return None
+
+
+if os.name == "nt":
+    import msvcrt
+
+    def _acquire_lock(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+
+    def _release_lock(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _acquire_lock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def _release_lock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
 @contextmanager
 def _lock(root: Path, timeout: float = 5.0) -> Iterator[None]:
-    lock = root / ".write.lock"
+    # Ne jamais supprimer ce fichier : tous les processus doivent verrouiller le même
+    # objet. Le système libère le verrou à la fermeture ou à la mort du propriétaire.
+    fd = os.open(root / LOCK_NAME, os.O_CREAT | os.O_RDWR, 0o600)
     deadline = time.monotonic() + timeout
-    while True:
-        try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            os.close(fd)
-            break
-        except FileExistsError:
-            try:
-                # Une écriture dure quelques millisecondes : un verrou ancien vient d'un processus mort.
-                if time.time() - lock.stat().st_mtime > STALE_LOCK_SECONDS:
-                    lock.unlink(missing_ok=True)
-                    continue
-            except FileNotFoundError:
-                continue
-            if time.monotonic() >= deadline:
-                raise TimeoutError(
-                    f"journal verrouillé depuis plus de {timeout:g} secondes ; "
-                    f"supprimer {lock} si aucun audit n'est en cours"
-                )
-            time.sleep(0.05)
     try:
-        yield
+        while True:
+            try:
+                _acquire_lock(fd)
+                break
+            except OSError as exc:
+                if exc.errno not in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}:
+                    raise
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError(
+                        f"journal verrouillé depuis plus de {timeout:g} secondes ; "
+                        "réessayer après la fin de l'autre opération"
+                    ) from exc
+                time.sleep(min(0.05, remaining))
+        try:
+            yield
+        finally:
+            _release_lock(fd)
     finally:
-        lock.unlink(missing_ok=True)
+        os.close(fd)
 
 
 def _drop_incomplete_tail(handle: BinaryIO) -> None:
@@ -324,7 +355,6 @@ def record(args: argparse.Namespace) -> dict[str, Any]:
         "schema_version": SCHEMA_VERSION,
         "usage_id": str(uuid.uuid4()),
         "occurred_at": datetime.now(timezone.utc).isoformat(),
-        "project_id": project_id(args.project_root, root),
         "artifact_kind": args.artifact_kind,
         "trigger": _safe_text(args.trigger, "trigger"),
         "audience": _safe_text(args.audience, "audience"),
@@ -338,6 +368,7 @@ def record(args: argparse.Namespace) -> dict[str, Any]:
         "completed": bool(args.completed),
     }
     with _lock(root):
+        event["project_id"] = _project_id_locked(args.project_root, root)
         seen = _journal_issue_ids(read_jsonl(root / "usage.jsonl"))
         append_jsonl(root / "usage.jsonl", event)
     new_ids = sorted(finding_ids - KNOWN_ISSUE_IDS.keys() - seen.keys())
@@ -353,7 +384,9 @@ def _journal_issue_ids(events: list[dict[str, Any]]) -> dict[str, dict[str, set[
             if issue_id:
                 entry = found.setdefault(issue_id, {"uses": set(), "projects": set()})
                 entry["uses"].add(str(event.get("usage_id")))
-                entry["projects"].add(str(event.get("project_id")))
+                project = known_project_id(event)
+                if project is not None:
+                    entry["projects"].add(project)
     return found
 
 

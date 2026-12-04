@@ -297,9 +297,13 @@ class UsageLoopTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 usage_log._safe_text(value, "decision")
 
+    def test_root_directory_names_keep_the_absolute_path_policy(self) -> None:
+        with self.assertRaises(ValueError):
+            usage_log._safe_text("Le dossier /docs/ manque", "decision")
+
     def test_relative_folder_names_and_ordinary_numbers_are_accepted(self) -> None:
         values = [
-            "Le dossier /docs/ manque",
+            "Le dossier docs/ manque",
             "Version 0.3.1 publiée le 2026-11-06",
             "14 usages sur 3 projets",
             "Relevé 2026-11-06 14:30:00",
@@ -318,46 +322,77 @@ class UsageLoopTests(unittest.TestCase):
         self.assertEqual(first, usage_log.project_id("projet", root))
         self.assertEqual((root / "install-id").read_text(encoding="utf-8"), "fixe\n")
 
-    def test_install_id_is_created_exclusively(self) -> None:
-        root = Path(self.temp.name)
-        original = os.open
-        flags: list[int] = []
+    def _child(self, source: str) -> subprocess.Popen:
+        return subprocess.Popen(
+            [sys.executable, "-c", source],
+            env={**os.environ, "PYTHONPATH": str(SCRIPTS)},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
 
-        def spy(path, flag, *args):
-            flags.append(flag)
-            return original(path, flag, *args)
+    def _wait_for_marker(self, path: Path) -> None:
+        deadline = time.monotonic() + 10
+        while not path.exists():
+            if time.monotonic() >= deadline:
+                self.fail(f"Process did not create {path.name}")
+            time.sleep(0.01)
 
-        with patch.object(usage_log.os, "open", spy):
-            first = usage_log.project_id("projet", root)
-        self.assertTrue(flags and flags[0] & os.O_EXCL)
-        self.assertEqual(first, usage_log.project_id("projet", root))
-
-    def test_empty_install_id_left_by_dead_process_is_replaced(self) -> None:
+    def test_empty_install_id_recovery_is_serialized_between_processes(self) -> None:
         root = Path(self.temp.name)
         (root / "install-id").write_text("", encoding="utf-8")
-        first = usage_log.project_id("projet", root)
+        source = """import time
+from usage_log import project_id, state_dir
+root = state_dir()
+deadline = time.monotonic() + 10
+while not (root / 'start').exists():
+    if time.monotonic() >= deadline:
+        raise TimeoutError('missing start marker')
+    time.sleep(0.01)
+print(project_id('projet', root))
+"""
+        with self._child(source) as first, self._child(source) as second:
+            (root / "start").touch()
+            a, a_error = first.communicate(timeout=15)
+            b, b_error = second.communicate(timeout=15)
+        self.assertEqual(first.returncode, 0, a_error)
+        self.assertEqual(second.returncode, 0, b_error)
+        self.assertEqual(a.strip(), b.strip())
+        self.assertEqual(a.strip(), usage_log.project_id("projet", root))
         self.assertTrue((root / "install-id").read_text(encoding="utf-8").strip())
-        self.assertEqual(first, usage_log.project_id("projet", root))
 
-    def test_review_reads_journal_under_lock(self) -> None:
+    def test_two_generators_register_only_one_report_for_the_same_batch(self) -> None:
+        root = Path(self.temp.name)
         for index in range(10):
             usage_log.record(self.args(index))
-        lock = Path(self.temp.name) / ".write.lock"
-        original = review_usage.read_jsonl
-        seen: list[bool] = []
+        script = "import json; from review_usage import generate; print(json.dumps(generate()))"
+        with self._child(script) as first, self._child(script) as second:
+            a, a_error = first.communicate(timeout=15)
+            b, b_error = second.communicate(timeout=15)
+        self.assertEqual(first.returncode, 0, a_error)
+        self.assertEqual(second.returncode, 0, b_error)
+        self.assertEqual(sum(json.loads(value)["generated"] for value in (a, b)), 1)
+        self.assertEqual(len(usage_log.read_jsonl(root / "review-events.jsonl")), 1)
+        self.assertEqual([path.name for path in (root / "reviews").iterdir()], ["0001-0010.md"])
 
-        def checked(path: Path):
-            seen.append(lock.exists())
-            return original(path)
-
-        with patch.object(review_usage, "read_jsonl", checked):
-            result = review_usage.generate()
-        self.assertTrue(result["generated"])
-        self.assertTrue(seen and all(seen))
-        self.assertFalse(lock.exists())
-        self.assertEqual(
-            [p.name for p in (Path(self.temp.name) / "reviews").iterdir()], ["0001-0010.md"]
+    def test_legacy_finding_without_project_does_not_inflate_promotion(self) -> None:
+        root = Path(self.temp.name)
+        usage_log.record(self.args(1, project="projet"))
+        usage_log.record(self.args(2, project="projet"))
+        log = root / "usage.jsonl"
+        legacy = usage_log.read_jsonl(log)[0].copy()
+        legacy["usage_id"] = "legacy-without-project"
+        del legacy["project_id"]
+        usage_log.append_jsonl(log, legacy)
+        result = review_usage.generate(threshold=3)
+        report = Path(result["report"]).read_text(encoding="utf-8")
+        self.assertIn("Projets pseudonymisés distincts : 1.", report)
+        self.assertIn("Aucun motif n'atteint le seuil de promotion", report)
+        issue = next(
+            row for row in usage_log.issues()["issues"]
+            if row["issue_id"] == "release-evidence-mismatch"
         )
+        self.assertEqual((issue["occurrences"], issue["projects"]), (3, 1))
 
     def test_review_tolerates_incomplete_legacy_event(self) -> None:
         log = Path(self.temp.name) / "usage.jsonl"
@@ -402,21 +437,31 @@ class UsageLoopTests(unittest.TestCase):
         usage_log.record(self.args(2))
         self.assertEqual(len(usage_log.read_jsonl(log)), 2)
 
-    def test_stale_lock_is_removed(self) -> None:
-        lock = Path(self.temp.name) / ".write.lock"
-        lock.write_text("", encoding="utf-8")
-        old = time.time() - usage_log.STALE_LOCK_SECONDS - 1
+    def test_live_lock_ignores_file_age_and_is_released_on_process_exit(self) -> None:
+        root = Path(self.temp.name)
+        lock = root / usage_log.LOCK_NAME
+        lock.touch()
+        old = time.time() - 3_600
         os.utime(lock, (old, old))
-        usage_log.record(self.args(1))
-        self.assertFalse(lock.exists())
-
-    def test_recent_lock_still_blocks(self) -> None:
-        lock = Path(self.temp.name) / ".write.lock"
-        lock.write_text("", encoding="utf-8")
-        with self.assertRaises(TimeoutError):
-            with usage_log._lock(Path(self.temp.name), timeout=0.1):
-                pass
-        self.assertTrue(lock.exists())
+        script = """import time
+from usage_log import _lock, state_dir
+root = state_dir()
+with _lock(root):
+    (root / 'locked').touch()
+    time.sleep(15)
+"""
+        with self._child(script) as owner:
+            try:
+                self._wait_for_marker(root / "locked")
+                with self.assertRaises(TimeoutError):
+                    with usage_log._lock(root, timeout=0.1):
+                        self.fail("An active lock was bypassed")
+            finally:
+                if owner.poll() is None:
+                    owner.kill()
+                owner.communicate(timeout=5)
+        with usage_log._lock(root, timeout=0.5):
+            self.assertTrue(lock.exists())
 
     def _input_file(self, **overrides) -> Path:
         data = dict(vars(self.args(1)), **overrides)
