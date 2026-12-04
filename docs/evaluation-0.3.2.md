@@ -73,3 +73,14 @@ Après l'ajout de déclencheurs anglais à la description, trois essais ont ét�
 | case-b-en | oui | NO-GO | NO-GO | `ok: true` | 4 |
 
 Aucune régression n'apparaît en français. Le déclenchement en anglais tient aussi sans titre devant la demande. Les limites restent les mêmes : un essai par cas et un seul modèle.
+
+## Complément : commande `finish` (non publié)
+
+Deux essais ont été relancés avec la même méthode, après le passage du SKILL à `usage_log.py finish --input … --remove-input`.
+
+| Essai | Verdict | Commandes de journal | `ok` | Constats | Fichier d'entrée |
+|---|---|---|---|---|---|
+| case-a | GO | `issues`, puis `finish` | `true` | 0 | supprimé |
+| case-b | NO-GO | `issues`, puis `finish` | `true` | 4 | supprimé |
+
+Aucun appel séparé à `record` ou à `review_usage.py`, et aucun refus d'outil. Pour l'essai B, le modèle a tronqué lui-même la sortie de `finish` : `review` et `status` n'y sont pas mesurés, mais le journal relu sur disque contient bien l'usage et ses 4 constats.
