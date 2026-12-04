@@ -27,7 +27,6 @@ from usage_log import (  # noqa: E402
     state_dir,
 )
 
-
 SEVERITY_RANK = {"info": 0, "minor": 1, "major": 2, "blocker": 3}
 DECISIONS = {"accepted", "rejected"}
 
@@ -76,17 +75,14 @@ def _group_findings(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             project = known_project_id(event)
             if project is not None:
                 group["projects"].add(project)
-            group["evidence_statuses"].append(
-                str(finding.get("evidence_status", "unverified"))
-            )
+            group["evidence_statuses"].append(str(finding.get("evidence_status", "unverified")))
             group["version_scopes"].append(str(finding.get("version_scope", "unspecified")))
             group["target_stages"].append(str(event.get("target_stage", "unspecified")))
             group["reproducible"] = group["reproducible"] or bool(
                 finding.get("reproducible", False)
             )
             group["reproducible_blocker"] = group["reproducible_blocker"] or (
-                finding.get("severity") == "blocker"
-                and bool(finding.get("reproducible", False))
+                finding.get("severity") == "blocker" and bool(finding.get("reproducible", False))
             )
             improvement = improvements.get(issue_id)
             if improvement:
@@ -94,9 +90,7 @@ def _group_findings(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 group["tests"].append(str(improvement.get("regression_test", "")))
     result = []
     for issue_id, group in grouped.items():
-        severity = max(
-            group["severities"], key=lambda value: SEVERITY_RANK.get(value, -1)
-        )
+        severity = max(group["severities"], key=lambda value: SEVERITY_RANK.get(value, -1))
         result.append(
             {
                 "issue_id": issue_id,
@@ -133,8 +127,7 @@ def _candidate_findings(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
         item
         for item in _group_findings(events)
-        if (item["occurrences"] >= 3 and item["projects"] >= 2)
-        or item["reproducible_blocker"]
+        if (item["occurrences"] >= 3 and item["projects"] >= 2) or item["reproducible_blocker"]
     ]
 
 
@@ -167,12 +160,8 @@ def _render(
         _finding_issue_id(finding) for event in events for finding in event.get("findings", [])
     }
     # Seuils évalués sur tout l'historique : un motif réparti sur deux lots reste promouvable.
-    candidates = [
-        item for item in _candidate_findings(history) if item["issue_id"] in batch_ids
-    ]
-    projects = {
-        project for event in events if (project := known_project_id(event)) is not None
-    }
+    candidates = [item for item in _candidate_findings(history) if item["issue_id"] in batch_ids]
+    projects = {project for event in events if (project := known_project_id(event)) is not None}
     lines = [
         f"# Bilan d'usage {batch_id}",
         "",
@@ -206,7 +195,8 @@ def _render(
                 [
                     f"### `{candidate['issue_id']}`",
                     "",
-                    f"- Catégorie / sévérité : `{candidate['category']}` / `{candidate['severity']}`",
+                    f"- Catégorie / sévérité : `{candidate['category']}` / "
+                    f"`{candidate['severity']}`",
                     f"- Occurrences / projets (cumul depuis l'usage 1) : "
                     f"{candidate['occurrences']} / {candidate['projects']}",
                     f"- Reproductible : {'oui' if candidate['reproducible'] else 'non établi'}",
@@ -223,7 +213,8 @@ def _render(
         [
             "## Décision humaine requise",
             "",
-            "Pour chaque candidat : conserver dans le journal, enrichir une référence, proposer une règle, ou rejeter.",
+            "Pour chaque candidat : conserver dans le journal, enrichir une référence, "
+            "proposer une règle, ou rejeter.",
             "Aucun fichier du skill officiel n'a été modifié par ce bilan.",
             "",
         ]

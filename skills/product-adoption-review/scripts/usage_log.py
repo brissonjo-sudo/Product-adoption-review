@@ -12,11 +12,11 @@ import sys
 import tempfile
 import time
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, BinaryIO, Iterator
-
+from typing import Any, BinaryIO
 
 SCHEMA_VERSION = 2
 DEFAULT_THRESHOLD = 10
@@ -72,13 +72,19 @@ ISSUE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 KNOWN_ISSUE_IDS = {
     "release-evidence-mismatch": "La preuve ne porte pas sur la version distribuée",
     "release-version-mismatch": "Le numéro du paquet diverge de celui de son contenu",
-    "installation-lifecycle-incomplete": "Acquisition, vérification, mise à jour ou retrait manquent",
+    "installation-lifecycle-incomplete": (
+        "Acquisition, vérification, mise à jour ou retrait manquent"
+    ),
     "artifact-unavailable": "L'artefact demandé ne peut pas être obtenu",
     "claim-evidence-mismatch": "Une affirmation actuelle dépasse ou contredit la preuve",
     "adoption-feedback-missing": "Aucun retour volontaire n'est organisé",
     "demo-missing": "Aucune démonstration avant/après ou entrée/sortie du résultat promis",
-    "personal-data-in-public-repo": "Donnée personnelle ou secret dans les fichiers ou l'historique publiés",
-    "install-prerequisite-unverified": "Un prérequis d'installation n'est pas déclaré ou pas vérifié",
+    "personal-data-in-public-repo": (
+        "Donnée personnelle ou secret dans les fichiers ou l'historique publiés"
+    ),
+    "install-prerequisite-unverified": (
+        "Un prérequis d'installation n'est pas déclaré ou pas vérifié"
+    ),
     "docs-out-of-sync": "La documentation ne correspond plus à l'état diffusé",
     "distribution-status-ambiguity": "Le statut de diffusion (privé, pilote, public) est ambigu",
 }
@@ -180,7 +186,7 @@ def known_project_id(event: dict[str, Any]) -> str | None:
     return None
 
 
-if os.name == "nt":
+if sys.platform == "win32":
     import msvcrt
 
     def _acquire_lock(fd: int) -> None:
@@ -407,7 +413,7 @@ def _journal_issue_ids(events: list[dict[str, Any]]) -> dict[str, dict[str, set[
 
 def issues() -> dict[str, Any]:
     found = _journal_issue_ids(read_jsonl(state_dir() / "usage.jsonl"))
-    rows = [
+    rows: list[dict[str, Any]] = [
         {
             "issue_id": issue_id,
             "known": issue_id in KNOWN_ISSUE_IDS,
@@ -481,7 +487,9 @@ def args_from_file(path: str) -> argparse.Namespace:
     return argparse.Namespace(**data)
 
 
-def finish(input_path: str, threshold: int = DEFAULT_THRESHOLD, remove_input: bool = False) -> dict[str, Any]:
+def finish(
+    input_path: str, threshold: int = DEFAULT_THRESHOLD, remove_input: bool = False
+) -> dict[str, Any]:
     """Enregistre l'audit, génère le bilan s'il est dû et renvoie l'état, en un appel."""
     if threshold < 1:
         raise ValueError("threshold doit être positif")
@@ -543,9 +551,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "record" and not args.input:
         missing = [key for key in REQUIRED_RECORD_FIELDS if getattr(args, key) is None]
         if missing:
-            parser.error("record exige --input ou " + ", ".join(
-                "--" + key.replace("_", "-") for key in missing
-            ))
+            parser.error(
+                "record exige --input ou "
+                + ", ".join("--" + key.replace("_", "-") for key in missing)
+            )
     try:
         if args.command == "record":
             result = record(args_from_file(args.input) if args.input else args)

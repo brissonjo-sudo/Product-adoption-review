@@ -3,14 +3,15 @@ import re
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractTests(unittest.TestCase):
     def test_plugin_and_skill_names_match(self) -> None:
         manifest = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
-        skill = (ROOT / "skills" / "product-adoption-review" / "SKILL.md").read_text(encoding="utf-8")
+        skill = (ROOT / "skills" / "product-adoption-review" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
         self.assertEqual(manifest["name"], "product-adoption-review")
         self.assertIn("name: product-adoption-review", skill)
 
@@ -40,7 +41,9 @@ class ContractTests(unittest.TestCase):
             )
 
     def test_current_version_has_an_archived_evaluation(self) -> None:
-        version = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+        version = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))[
+            "version"
+        ]
         self.assertTrue((ROOT / "docs" / f"evaluation-{version}.md").exists())
 
     def test_readmes_link_each_other_and_open_a_feedback_channel(self) -> None:
@@ -72,8 +75,12 @@ class ContractTests(unittest.TestCase):
             self.assertIn(trigger, description.group(1))
 
     def test_skill_is_implicitly_discoverable_but_scoped(self) -> None:
-        config = (ROOT / "skills" / "product-adoption-review" / "agents" / "openai.yaml").read_text(encoding="utf-8")
-        skill = (ROOT / "skills" / "product-adoption-review" / "SKILL.md").read_text(encoding="utf-8")
+        config = (ROOT / "skills" / "product-adoption-review" / "agents" / "openai.yaml").read_text(
+            encoding="utf-8"
+        )
+        skill = (ROOT / "skills" / "product-adoption-review" / "SKILL.md").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("allow_implicit_invocation: true", config)
         self.assertIn("Ne pas", skill)
         self.assertIn("développement interne", skill)

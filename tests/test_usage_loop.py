@@ -3,12 +3,12 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills" / "product-adoption-review" / "scripts"
@@ -23,8 +23,6 @@ def load_module(name: str, path: Path):
 
 
 usage_log = load_module("usage_log", SCRIPTS / "usage_log.py")
-import sys
-
 sys.modules["usage_log"] = usage_log
 review_usage = load_module("review_usage", SCRIPTS / "review_usage.py")
 
@@ -105,8 +103,12 @@ class UsageLoopTests(unittest.TestCase):
     def test_status_warns_about_unmigrated_legacy_journal(self) -> None:
         legacy = (
             Path(os.environ["LOCALAPPDATA"])
-            / "Packages" / "OpenAI.Codex_test" / "LocalCache" / "Local"
-            / "Codex" / "product-adoption-review"
+            / "Packages"
+            / "OpenAI.Codex_test"
+            / "LocalCache"
+            / "Local"
+            / "Codex"
+            / "product-adoption-review"
         )
         legacy.mkdir(parents=True)
         event = usage_log.record(self.args(1))
@@ -219,9 +221,7 @@ class UsageLoopTests(unittest.TestCase):
     def test_single_blocker_requires_reproducibility_for_promotion(self) -> None:
         event = usage_log.record(self.args(1, severity="blocker", reproducible=False))
         self.assertEqual(review_usage._candidate_findings([event]), [])
-        reproducible = usage_log.record(
-            self.args(2, severity="blocker", reproducible=True)
-        )
+        reproducible = usage_log.record(self.args(2, severity="blocker", reproducible=True))
         candidates = review_usage._candidate_findings([reproducible])
         self.assertEqual([item["issue_id"] for item in candidates], ["release-evidence-mismatch"])
 
@@ -233,9 +233,7 @@ class UsageLoopTests(unittest.TestCase):
     def test_legacy_events_in_journal_remain_grouped(self) -> None:
         legacy = {
             "project_id": "p1",
-            "findings": [
-                {"category": "promise", "severity": "major", "summary": "Promesse floue"}
-            ],
+            "findings": [{"category": "promise", "severity": "major", "summary": "Promesse floue"}],
         }
         grouped = review_usage._group_findings([legacy, dict(legacy, project_id="p2")])
         self.assertEqual(len(grouped), 1)
@@ -389,7 +387,8 @@ print(project_id('projet', root))
         self.assertIn("Projets pseudonymisés distincts : 1.", report)
         self.assertIn("Aucun motif n'atteint le seuil de promotion", report)
         issue = next(
-            row for row in usage_log.issues()["issues"]
+            row
+            for row in usage_log.issues()["issues"]
             if row["issue_id"] == "release-evidence-mismatch"
         )
         self.assertEqual((issue["occurrences"], issue["projects"]), (3, 1))
@@ -555,7 +554,10 @@ with _lock(root):
         root = Path(self.temp.name) / "absent"
         with patch.dict(
             os.environ,
-            {"PRODUCT_ADOPTION_REVIEW_STATE_DIR": str(root), "PRODUCT_ADOPTION_REVIEW_DISABLE_LOG": "1"},
+            {
+                "PRODUCT_ADOPTION_REVIEW_STATE_DIR": str(root),
+                "PRODUCT_ADOPTION_REVIEW_DISABLE_LOG": "1",
+            },
         ):
             event = usage_log.record(self.args(1))
             self.assertFalse(event["recorded"])
@@ -571,8 +573,9 @@ with _lock(root):
 
     def test_log_is_enabled_by_default_and_reported(self) -> None:
         for value in ("", "0", "false"):
-            with self.subTest(value=value), patch.dict(
-                os.environ, {"PRODUCT_ADOPTION_REVIEW_DISABLE_LOG": value}
+            with (
+                self.subTest(value=value),
+                patch.dict(os.environ, {"PRODUCT_ADOPTION_REVIEW_DISABLE_LOG": value}),
             ):
                 self.assertTrue(usage_log.log_enabled())
         event = usage_log.record(self.args(1))
@@ -610,7 +613,10 @@ with _lock(root):
         path = self.write_input(1)
         completed = subprocess.run(
             [sys.executable, "-I", str(SCRIPTS / "usage_log.py"), "finish", "--input", str(path)],
-            capture_output=True, text=True, encoding="utf-8", check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
             env={**os.environ},
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)

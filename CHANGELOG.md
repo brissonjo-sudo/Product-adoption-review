@@ -17,6 +17,9 @@
 - `usage_log.py finish --input fichier.json --remove-input` : enregistrement, bilan
   éventuel et état en un seul appel, au lieu de trois appels et d'une suppression. Une
   erreur de bilan n'annule pas l'enregistrement et n'invite pas à le relancer.
+- CI : job `lint` avec ruff (règles E, F, W, I, B, UP, format) et mypy sur les scripts,
+  vérifiés pour Linux et Windows ; configuration dans `pyproject.toml`, outils de
+  développement seulement.
 
 ## [0.3.2] - 2026-12-04
 
