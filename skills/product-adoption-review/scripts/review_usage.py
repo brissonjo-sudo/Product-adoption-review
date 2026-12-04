@@ -25,6 +25,7 @@ from usage_log import (  # noqa: E402
     log_enabled,
     read_jsonl,
     state_dir,
+    utf8_stdout,
 )
 
 SEVERITY_RANK = {"info": 0, "minor": 1, "major": 2, "blocker": 3}
@@ -296,6 +297,7 @@ def decide(batch_id: str, decision: str, note: str) -> dict[str, Any]:
 
 
 def main() -> int:
+    utf8_stdout()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--threshold", type=int, default=DEFAULT_THRESHOLD)
     parser.add_argument("--decide", metavar="LOT", help="identifiant du bilan, ex. 0001-0010")

@@ -624,6 +624,30 @@ with _lock(root):
         self.assertTrue(output["ok"])
         self.assertEqual(output["review"], {"generated": False, "pending": 1, "threshold": 10})
 
+    def test_scripts_write_utf8_whatever_the_console_code_page(self) -> None:
+        # Windows écrit en cp1252 par défaut : la sortie JSON doit rester en UTF-8.
+        for argv in (
+            [str(SCRIPTS / "usage_log.py"), "issues"],
+            [
+                str(SCRIPTS / "review_usage.py"),
+                "--decide",
+                "0001-0010",
+                "--status",
+                "accepted",
+                "--note",
+                "décision",
+            ],
+        ):
+            with self.subTest(script=argv[0]):
+                completed = subprocess.run(
+                    [sys.executable, *argv],
+                    capture_output=True,
+                    check=False,
+                    env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+                )
+                output = json.loads(completed.stdout.decode("utf-8"))
+                self.assertIn("ok", output)
+
 
 if __name__ == "__main__":
     unittest.main()

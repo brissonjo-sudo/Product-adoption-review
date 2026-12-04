@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import errno
 import hashlib
+import io
 import json
 import os
 import re
@@ -541,7 +542,14 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def utf8_stdout() -> None:
+    """Sortie JSON en UTF-8 quel que soit le code de page (cp1252 sous Windows)."""
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
+    utf8_stdout()
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "record" and args.input:
