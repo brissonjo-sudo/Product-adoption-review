@@ -27,7 +27,7 @@ Verdict: **NO-GO for `stable-release`**.
 The verdict is the one observed during the 0.2.0 evaluation
 ([`docs/evaluation-0.2.0.md`](docs/evaluation-0.2.0.md), in French); findings are
 summarized. The evaluation of the current version under Claude Code is in
-[`docs/evaluation-0.3.2.md`](docs/evaluation-0.3.2.md) (in French).
+[`docs/evaluation-0.3.3.md`](docs/evaluation-0.3.3.md) (in French).
 
 ## Local improvement loop
 
@@ -75,7 +75,7 @@ only.
 
 On Claude Code older than 2.1.275: `/plugin marketplace add brissonjo-sudo/Product-adoption-review`,
 then `/plugin install product-adoption-review@product-adoption-review`. Once the tag is published,
-append `#v0.3.2` to the repository to pin that version. Update with `/plugin marketplace update`,
+append `#v0.3.3` to the repository to pin that version. Update with `/plugin marketplace update`,
 uninstall with `/plugin uninstall product-adoption-review`.
 
 **Codex, or Claude Code without a plugin**, by copying:

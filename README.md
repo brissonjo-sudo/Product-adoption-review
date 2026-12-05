@@ -27,7 +27,7 @@ Verdict rendu : **NO-GO pour `stable-release`**.
 Le verdict est celui observé lors de l'évaluation 0.2.0
 ([`docs/evaluation-0.2.0.md`](docs/evaluation-0.2.0.md)) ; les constats sont résumés.
 L'évaluation de la version courante sous Claude Code est dans
-[`docs/evaluation-0.3.2.md`](docs/evaluation-0.3.2.md).
+[`docs/evaluation-0.3.3.md`](docs/evaluation-0.3.3.md).
 
 ## Boucle d'amélioration locale
 
@@ -76,7 +76,7 @@ standard uniquement.
 Sur une version de Claude Code antérieure à 2.1.275 :
 `/plugin marketplace add brissonjo-sudo/Product-adoption-review`, puis
 `/plugin install product-adoption-review@product-adoption-review`. Une fois le tag publié,
-ajouter `#v0.3.2` au dépôt pour figer cette version. Mettre à jour avec `/plugin marketplace update`,
+ajouter `#v0.3.3` au dépôt pour figer cette version. Mettre à jour avec `/plugin marketplace update`,
 désinstaller avec `/plugin uninstall product-adoption-review`.
 
 **Codex, ou Claude Code sans plugin**, par copie :
