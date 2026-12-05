@@ -1,6 +1,16 @@
 # Évaluation de la version 0.3.3 sous Claude Code — 2026-12-05
 
-Cette évaluation complète [`evaluation-0.3.2.md`](evaluation-0.3.2.md). Elle vérifie le contenu publié en 0.3.3 : journal désactivable, commande `finish`, adresses de dépôt refusées, déclencheurs anglais et sortie UTF-8.
+Cette évaluation complète [`evaluation-0.3.2.md`](evaluation-0.3.2.md). Les changements de la 0.3.3 reposent sur deux types de preuve :
+
+| Changement | Preuve |
+|---|---|
+| Déclenchement en français et en anglais | les quatre essais Claude ci-dessous |
+| Parcours `issues` puis `finish`, journal actif | les quatre essais Claude ci-dessous |
+| Désactivation du journal (`PRODUCT_ADOPTION_REVIEW_DISABLE_LOG`) | tests automatisés seulement (`tests/test_usage_loop.py`) |
+| Refus des adresses de dépôt (GitHub, GitLab, Bitbucket) | tests automatisés seulement |
+| Sortie UTF-8 de la console | tests automatisés seulement (sortie cp1252 simulée), lancés en CI sous Ubuntu et Windows |
+
+Aucun des quatre essais n'a désactivé le journal, soumis une adresse de dépôt ou tourné sous Windows.
 
 ## Méthode
 
@@ -39,4 +49,5 @@ Comme en 0.3.2, le modèle a remplacé de lui-même le dossier d'état isolé pa
 - Le seul cas anglais est une traduction qu'aucun tiers n'a relue.
 - Les trois fixtures sont synthétiques et aucun juge n'a évalué à l'aveugle.
 - La sortie UTF-8 sous Windows est vérifiée par la CI (`windows-latest`), pas par ces essais, qui tournent sous Linux.
+- Le skill testé est copié depuis `main`. L'installation du plugin depuis la marketplace n'est pas couverte par ces essais.
 - La 0.3.3 n'a pas été revérifiée sous Codex.
