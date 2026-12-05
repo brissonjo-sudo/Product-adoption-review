@@ -1,6 +1,6 @@
 # Changelog
 
-## Non publié
+## [0.3.3] - 2026-12-05
 
 - Journal local actif par défaut (section du SKILL renommée « Journal local (actif par
   défaut) »), désactivable par `PRODUCT_ADOPTION_REVIEW_DISABLE_LOG=1` : le contrat reste

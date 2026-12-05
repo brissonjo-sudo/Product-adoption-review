@@ -10,7 +10,7 @@
       "name": "product-adoption-review",
       "source": "./",
       "description": "Audit external releases for positioning, installability, discoverability, distribution, and evidence.",
-      "version": "0.3.2",
+      "version": "0.3.3",
       "category": "productivity"
     }
   ]
